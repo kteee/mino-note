@@ -35,7 +35,7 @@ export function DocBar(props: Props) {
           )
         ) : (
           <button
-            className="doc-bar-icon"
+            className="doc-bar-icon doc-bar-bordered"
             aria-label={wide ? "트리와 같이 보기" : "문서 넓게 보기"}
             title={wide ? "트리와 같이 보기" : "문서 넓게 보기"}
             onClick={props.onToggleWide}
@@ -60,7 +60,9 @@ export function DocBar(props: Props) {
         )}
         {!READ_ONLY && (
           <button
-            className={`doc-bar-props ${propsOpen ? "active" : ""}`}
+            className={`doc-bar-icon doc-bar-bordered ${propsOpen ? "active" : ""}`}
+            aria-label={propsOpen ? "속성 닫기" : "속성 열기"}
+            title={propsOpen ? "속성 닫기" : "속성 열기"}
             aria-pressed={propsOpen}
             onClick={props.onToggleProps}
           >
@@ -78,7 +80,6 @@ export function DocBar(props: Props) {
               <circle cx="10.5" cy="8" r="1.4" fill="var(--bg)" />
               <circle cx="7" cy="11.5" r="1.4" fill="var(--bg)" />
             </svg>
-            속성
           </button>
         )}
       </div>
