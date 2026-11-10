@@ -67,18 +67,17 @@ export function DocBar(props: Props) {
             onClick={props.onToggleProps}
           >
             <svg
-              width="14"
-              height="14"
+              width="15"
+              height="15"
               viewBox="0 0 16 16"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.4"
               strokeLinecap="round"
             >
-              <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
-              <circle cx="5.5" cy="4.5" r="1.4" fill="var(--bg)" />
-              <circle cx="10.5" cy="8" r="1.4" fill="var(--bg)" />
-              <circle cx="7" cy="11.5" r="1.4" fill="var(--bg)" />
+              <path d="M2.5 5.5h11M2.5 10.5h11" />
+              <circle cx="10" cy="5.5" r="1.7" fill="var(--bg)" />
+              <circle cx="6" cy="10.5" r="1.7" fill="var(--bg)" />
             </svg>
           </button>
         )}
