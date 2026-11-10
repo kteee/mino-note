@@ -1693,3 +1693,8 @@ button {
   color: var(--text);
   background: var(--hover);
 }
+
+/* 글자를 끌어 고르는 동안 본문 왼쪽 아이콘은 마우스를 통과시킨다(DocEditor 참고). */
+.text-selecting .bn-side-menu {
+  pointer-events: none;
+}

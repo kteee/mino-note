@@ -1,4 +1,11 @@
-import { useContext, useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type RefObject,
+} from "react";
 import { filterSuggestionItems, type BlockNoteEditor, type PartialBlock } from "@blocknote/core";
 import { ko } from "@blocknote/core/locales";
 import { SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
@@ -114,32 +121,46 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
     };
   }, [nodeId, onError, onSaved]);
 
+  const startTextSelect = (e: ReactMouseEvent) => {
+    if (e.button !== 0 || (e.target as Element).closest(".bn-side-menu")) return;
+    document.body.classList.add("text-selecting");
+    const done = () => {
+      document.body.classList.remove("text-selecting");
+      window.removeEventListener("mouseup", done);
+    };
+    window.addEventListener("mouseup", done);
+  };
+
   return (
-    <BlockNoteView
-      editor={editor}
-      theme="light"
-      editable={!READ_ONLY}
-      onChange={() => {
-        pending.current = editor.document;
-        window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => flushRef.current(), SAVE_DELAY);
-      }}
-    >
-      {/* '@'를 치면 같은 주제의 다른 항목을 골라 링크로 넣는다. */}
-      <SuggestionMenuController
-        triggerCharacter="@"
-        getItems={async (query) =>
-          filterSuggestionItems(
-            targets.map((t) => ({
-              title: t.title,
-              subtext: t.parentTitle,
-              onItemClick: () =>
-                editor.insertInlineContent([{ type: "nodeLink", props: { nodeId: t.id } }, " "]),
-            })),
-            query,
-          )
-        }
-      />
-    </BlockNoteView>
+    // 글자를 끌어 고르는 동안에는 왼쪽 +·끌기 아이콘이 마우스를 가로채지 않게 한다.
+    // 아이콘은 글자 영역 바깥에 그려져서, 그 위로 지나가면 브라우저가 윗줄까지 선택해 버린다.
+    <div className="doc-editor" onMouseDown={startTextSelect}>
+      <BlockNoteView
+        editor={editor}
+        theme="light"
+        editable={!READ_ONLY}
+        onChange={() => {
+          pending.current = editor.document;
+          window.clearTimeout(timer.current);
+          timer.current = window.setTimeout(() => flushRef.current(), SAVE_DELAY);
+        }}
+      >
+        {/* '@'를 치면 같은 주제의 다른 항목을 골라 링크로 넣는다. */}
+        <SuggestionMenuController
+          triggerCharacter="@"
+          getItems={async (query) =>
+            filterSuggestionItems(
+              targets.map((t) => ({
+                title: t.title,
+                subtext: t.parentTitle,
+                onItemClick: () =>
+                  editor.insertInlineContent([{ type: "nodeLink", props: { nodeId: t.id } }, " "]),
+              })),
+              query,
+            )
+          }
+        />
+      </BlockNoteView>
+    </div>
   );
 }
