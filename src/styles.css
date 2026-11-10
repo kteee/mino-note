@@ -1117,6 +1117,11 @@ button {
   line-height: 1.75;
 }
 
+/* 구분선(---)은 편집기 기본색이 진해서 앱의 다른 선과 같은 연한 회색으로 */
+.bn-editor [data-content-type="divider"] hr {
+  border-top-color: var(--line-strong);
+}
+
 /* 번호·글머리 기호도 글자와 같은 줄 높이로 그려야 같은 줄에 앉는다. */
 .bn-editor .bn-block-content[data-content-type="numberedListItem"]::before,
 .bn-editor .bn-block-content[data-content-type="bulletListItem"]::before {
