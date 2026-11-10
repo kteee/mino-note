@@ -1159,12 +1159,11 @@ button {
 }
 
 /* 인용 */
+/* 인용: 배경 없이 왼쪽 보라 줄만, 글자는 본문과 같은 색 */
 .bn-editor [data-content-type="quote"] blockquote {
-  padding: 8px 14px;
+  padding: 0 0 0 14px;
   border-left: 3px solid var(--focus);
-  border-radius: 0 8px 8px 0;
-  color: var(--text-soft);
-  background: var(--focus-soft);
+  color: var(--text);
 }
 
 /* / 메뉴 */
