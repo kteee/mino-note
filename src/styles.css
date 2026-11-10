@@ -1159,11 +1159,53 @@ button {
 }
 
 /* 인용 */
-/* 인용: 배경 없이 왼쪽 보라 줄만, 글자는 본문과 같은 색 */
+/* 인용: 배경 없이 왼쪽 줄만. 줄 색은 기본 보라이고, 블록 메뉴의 '글자 색'으로 바꾼다.
+   글자는 늘 본문 색, 배경은 늘 흰색이라 글자 색·배경 색 설정이 글자와 배경에는 칠해지지 않는다. */
+.bn-editor .bn-block-content[data-content-type="quote"] {
+  color: var(--text);
+  background-color: transparent;
+}
+
 .bn-editor [data-content-type="quote"] blockquote {
   padding: 0 0 0 14px;
   border-left: 3px solid var(--focus);
   color: var(--text);
+}
+
+.bn-editor .bn-block-content[data-content-type="quote"][data-text-color="gray"] blockquote {
+  border-left-color: #9b9a97;
+}
+
+.bn-editor .bn-block-content[data-content-type="quote"][data-text-color="brown"] blockquote {
+  border-left-color: #64473a;
+}
+
+.bn-editor .bn-block-content[data-content-type="quote"][data-text-color="red"] blockquote {
+  border-left-color: #e03e3e;
+}
+
+.bn-editor .bn-block-content[data-content-type="quote"][data-text-color="orange"] blockquote {
+  border-left-color: #d9730d;
+}
+
+.bn-editor .bn-block-content[data-content-type="quote"][data-text-color="yellow"] blockquote {
+  border-left-color: #dfab01;
+}
+
+.bn-editor .bn-block-content[data-content-type="quote"][data-text-color="green"] blockquote {
+  border-left-color: #4d6461;
+}
+
+.bn-editor .bn-block-content[data-content-type="quote"][data-text-color="blue"] blockquote {
+  border-left-color: #0b6e99;
+}
+
+.bn-editor .bn-block-content[data-content-type="quote"][data-text-color="purple"] blockquote {
+  border-left-color: #6940a5;
+}
+
+.bn-editor .bn-block-content[data-content-type="quote"][data-text-color="pink"] blockquote {
+  border-left-color: #ad1a72;
 }
 
 /* / 메뉴 */
