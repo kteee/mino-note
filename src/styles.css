@@ -1117,6 +1117,12 @@ button {
   line-height: 1.75;
 }
 
+/* 번호·글머리 기호도 글자와 같은 줄 높이로 그려야 같은 줄에 앉는다. */
+.bn-editor .bn-block-content[data-content-type="numberedListItem"]::before,
+.bn-editor .bn-block-content[data-content-type="bulletListItem"]::before {
+  line-height: 1.75;
+}
+
 .bn-editor a {
   color: var(--accent);
 }
