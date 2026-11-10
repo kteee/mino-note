@@ -12,11 +12,20 @@ interface Props {
   actions: WorkspaceActions;
   onError: (message: string) => void;
   /** 새 주제를 만들었을 때처럼 이 항목의 제목을 바로 고치기 시작할 항목 */
+  /** 속성 칸을 펼칠지(문서 위 '속성' 버튼) */
+  propsOpen: boolean;
   editTitleId?: string | null;
   onTitleEditStarted?: () => void;
 }
 
-export function DocPane({ topic, actions, onError, editTitleId, onTitleEditStarted }: Props) {
+export function DocPane({
+  topic,
+  actions,
+  onError,
+  propsOpen,
+  editTitleId,
+  onTitleEditStarted,
+}: Props) {
   const handle: EditorHandle = useRef(null);
   const node = topic.nodes[topic.selectedId];
 
@@ -51,7 +60,10 @@ export function DocPane({ topic, actions, onError, editTitleId, onTitleEditStart
         />
         <DocProperties
           key={`props:${node.id}`}
+          open={propsOpen}
           status={node.status}
+          createdAt={node.createdAt}
+          updatedAt={node.updatedAt}
           onChange={(status) => actions.setStatus(node.id, status)}
         />
         <NodeLinkContext.Provider value={links}>

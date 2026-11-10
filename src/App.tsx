@@ -8,6 +8,7 @@ import {
 import { useWorkspace } from "./data/useWorkspace";
 import { READ_ONLY } from "./config";
 import { AllDocs } from "./components/AllDocs";
+import { DocBar } from "./components/DocBar";
 import { DocPane } from "./components/DocPane";
 import { Sidebar } from "./components/Sidebar";
 import { TreePane } from "./components/TreePane";
@@ -52,6 +53,7 @@ export function App() {
   const [searchFocus, setSearchFocus] = useState(0);
   /** 새 주제를 만들면 문서 제목부터 바로 고치게 한다 */
   const [titleEditId, setTitleEditId] = useState<string | null>(null);
+  const [propsToggle, setPropsToggle] = useState<{ id: string; open: boolean } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const openAllDocs = useCallback(() => {
@@ -93,6 +95,17 @@ export function App() {
   // 하위 항목이 없는 주제는 문서 한 장이라 트리 칸 없이 문서만 넓게 보여 준다.
   const single = topic.nodes[topic.rootId].children.length === 0;
   const wide = docOpen && (single || (topic.docWide ?? false));
+
+  const node = topic.nodes[topic.selectedId];
+  // 속성 칸은 상태가 있으면 펼친 채로 열고, 버튼으로 바꾼 건 그 항목에 머무는 동안만 기억한다.
+  const propsOpen = propsToggle?.id === node.id ? propsToggle.open : Boolean(node.status);
+
+  const deleteTopic = (id: string) => {
+    const t = workspace.topics.find((x) => x.id === id);
+    const title = (t && t.nodes[t.rootId].title) || "제목 없음";
+    actions.deleteTopic(id);
+    setToast({ message: `'${title}' 주제 삭제함`, onUndo: actions.restoreTopic });
+  };
 
   const createdTopic = (rootId: string) => {
     setAllDocs(false);
@@ -162,12 +175,7 @@ export function App() {
           onCreated={createdTopic}
           onTopicOpen={() => setAllDocs(false)}
           onAllDocs={openAllDocs}
-          onDeleteTopic={(id) => {
-            const t = workspace.topics.find((x) => x.id === id);
-            const title = (t && t.nodes[t.rootId].title) || "제목 없음";
-            actions.deleteTopic(id);
-            setToast({ message: `'${title}' 주제 삭제함`, onUndo: actions.restoreTopic });
-          }}
+          onDeleteTopic={deleteTopic}
           onError={showError}
           onCollapse={() => changeSidebar(false)}
         />
@@ -215,51 +223,27 @@ export function App() {
         </div>
         <div className="divider" onPointerDown={startResize} />
         <div className="app-right" style={{ width: wide ? "100%" : `${100 - split}%` }}>
-          {!READ_ONLY && topic.selectedId !== topic.rootId && (
-            <button className="doc-delete" onClick={() => remove(topic.selectedId)}>
-              삭제
-            </button>
-          )}
-          {single && !READ_ONLY && (
-            <button
-              className="doc-grow"
-              onClick={growTree}
-              title="하위 항목을 만들어 트리로 정리해요"
-            >
-              트리로 펼치기
-            </button>
-          )}
-          <button
-            className="doc-wide-toggle"
-            hidden={single}
-            aria-label={wide ? "트리와 같이 보기" : "문서 넓게 보기"}
-            title={wide ? "트리와 같이 보기" : "문서 넓게 보기"}
-            onClick={() => actions.setDocWide(!wide)}
-          >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              {wide ? (
-                <path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5l4-4M6.5 9.5l-4 4" />
-              ) : (
-                <path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9" />
-              )}
-            </svg>
-          </button>
-          <button className="doc-close" aria-label="문서 닫기" onClick={closeDoc}>
-            ×
-          </button>
+          <DocBar
+            wide={wide}
+            single={single}
+            propsOpen={propsOpen}
+            onToggleProps={() => setPropsToggle({ id: node.id, open: !propsOpen })}
+            onToggleWide={() => actions.setDocWide(!wide)}
+            onGrow={growTree}
+            onClose={closeDoc}
+            remove={
+              READ_ONLY
+                ? undefined
+                : node.id === topic.rootId
+                  ? { label: "주제 삭제", run: () => deleteTopic(topic.id) }
+                  : { label: "삭제", run: () => remove(node.id) }
+            }
+          />
           <DocPane
             topic={topic}
             actions={actions}
             onError={showError}
+            propsOpen={propsOpen}
             editTitleId={titleEditId}
             onTitleEditStarted={clearTitleEdit}
           />

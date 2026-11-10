@@ -261,6 +261,17 @@ describe("항목 폭", () => {
   });
 });
 
+describe("작성일", () => {
+  it("새 주제와 새 항목은 만든 시각을 남긴다", () => {
+    const before = Date.now();
+    const { topic, root, a } = sample();
+    const sib = addSibling(topic, a);
+    for (const id of [root, a, sib.id]) {
+      expect(sib.topic.nodes[id].createdAt).toBeGreaterThanOrEqual(before);
+    }
+  });
+});
+
 describe("상태", () => {
   it("상태를 정하고 비울 수 있다", () => {
     const { topic, a } = sample();

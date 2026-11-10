@@ -13,6 +13,8 @@ export interface TreeNode {
   collapsed?: boolean;
   /** 제목이나 문서를 마지막으로 고친 시각(ms). 예전 데이터에는 없다. */
   updatedAt?: number;
+  /** 항목을 만든 시각(ms). 예전 데이터에는 없다. */
+  createdAt?: number;
   /** 문서 속성의 상태. 없으면 표시하지 않는다. */
   status?: NodeStatus;
 }
@@ -57,7 +59,7 @@ export function createTopic(title: string): Topic {
     id: newId(),
     rootId,
     selectedId: rootId,
-    nodes: { [rootId]: { id: rootId, title, parent: null, children: [] } },
+    nodes: { [rootId]: { id: rootId, title, parent: null, children: [], createdAt: Date.now() } },
   };
 }
 
@@ -196,7 +198,7 @@ export function addChild(
 ): { topic: Topic; id: string } {
   const parent = topic.nodes[parentId];
   const id = newId();
-  const child: TreeNode = { id, title: "", parent: parentId, children: [] };
+  const child: TreeNode = { id, title: "", parent: parentId, children: [], createdAt: Date.now() };
   if (parentId === topic.rootId) {
     child.side = side ?? lighterSide(topic);
     child.color = nextColor(topic);
@@ -212,7 +214,13 @@ export function addSibling(topic: Topic, nodeId: string): { topic: Topic; id: st
   if (!node.parent) return addChild(topic, nodeId);
   const parent = topic.nodes[node.parent];
   const id = newId();
-  const sibling: TreeNode = { id, title: "", parent: parent.id, children: [] };
+  const sibling: TreeNode = {
+    id,
+    title: "",
+    parent: parent.id,
+    children: [],
+    createdAt: Date.now(),
+  };
   if (parent.id === topic.rootId) {
     sibling.side = childSide(node);
     sibling.color = nextColor(topic);

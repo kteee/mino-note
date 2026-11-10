@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { STATUS_LABELS, type NodeStatus } from "../model/tree";
 import { READ_ONLY } from "../config";
 
@@ -39,46 +38,66 @@ const CHOICES: (NodeStatus | undefined)[] = [undefined, "doing", "done"];
 
 /**
  * 문서 위 '속성' 칸. 지금은 상태 하나뿐이다.
- * 상태가 있으면 펼친 채로 열리고, 없으면 '속성 열기'만 보인다.
+ * 펼칠지는 문서 위 '속성' 버튼이 정한다. 공개 사이트는 속성이 있으면 늘 펼친다.
  */
 export function DocProperties({
+  open,
   status,
+  createdAt,
+  updatedAt,
   onChange,
 }: {
+  open: boolean;
   status?: NodeStatus;
+  createdAt?: number;
+  updatedAt?: number;
   onChange: (status?: NodeStatus) => void;
 }) {
-  const [open, setOpen] = useState(Boolean(status));
-  if (READ_ONLY && !status) return null;
+  // 공개 사이트는 보여 줄 속성이 하나라도 있으면 늘 펼친다.
+  if (READ_ONLY && !status && !createdAt && !updatedAt) return null;
 
   return (
     <div className="doc-props">
-      {!READ_ONLY && (
-        <button className="doc-props-toggle" onClick={() => setOpen(!open)}>
-          {open ? "속성 닫기" : "속성 열기"}
-        </button>
-      )}
       {(open || READ_ONLY) && (
         <div className="doc-props-panel">
-          <div className="doc-props-row">
-            <span className="doc-props-label">상태</span>
-            <div className="doc-props-choices">
-              {(READ_ONLY ? [status] : CHOICES).map((choice) => (
-                <button
-                  key={choice ?? "none"}
-                  className={`doc-props-choice ${choice === status ? "active" : ""}`}
-                  aria-pressed={choice === status}
-                  disabled={READ_ONLY}
-                  onClick={() => onChange(choice)}
-                >
-                  <StatusMark status={choice} />
-                  {choice ? STATUS_LABELS[choice] : "없음"}
-                </button>
-              ))}
+          {/* 공개 사이트에서 상태가 없으면 상태 줄을 뺀다 */}
+          {(!READ_ONLY || status) && (
+            <div className="doc-props-row">
+              <span className="doc-props-label">상태</span>
+              <div className="doc-props-choices">
+                {(READ_ONLY ? (status ? [status] : []) : CHOICES).map((choice) => (
+                  <button
+                    key={choice ?? "none"}
+                    className={`doc-props-choice ${choice === status ? "active" : ""}`}
+                    aria-pressed={choice === status}
+                    disabled={READ_ONLY}
+                    onClick={() => onChange(choice)}
+                  >
+                    <StatusMark status={choice} />
+                    {choice ? STATUS_LABELS[choice] : "없음"}
+                  </button>
+                ))}
+              </div>
             </div>
+          )}
+          <div className="doc-props-row">
+            <span className="doc-props-label">작성일</span>
+            <span className="doc-props-value">{formatDate(createdAt)}</span>
+          </div>
+          <div className="doc-props-row">
+            <span className="doc-props-label">수정일</span>
+            <span className="doc-props-value">{formatDate(updatedAt)}</span>
           </div>
         </div>
       )}
     </div>
   );
+}
+
+/** 2026.11.10 22:30 꼴. 기록이 없는 예전 항목은 '—' */
+function formatDate(time?: number): string {
+  if (!time) return "—";
+  const d = new Date(time);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
