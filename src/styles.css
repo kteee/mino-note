@@ -1558,6 +1558,10 @@ button {
   gap: 4px;
 }
 
+.doc-bar-left {
+  left: 14px;
+}
+
 .doc-bar-right {
   right: 14px;
   gap: 14px;
