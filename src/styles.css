@@ -1059,7 +1059,7 @@ button {
   overflow-y: auto;
 }
 
-/* 양옆 여백(제목·본문의 54px)은 고정하고, 글 폭은 문서 칸에 맞춰 늘어난다.
+/* 양옆 여백(제목·본문의 60px)은 고정하고, 글 폭은 문서 칸에 맞춰 늘어난다.
    위 60px(위쪽 아이콘 줄과 20px 띄움) + '속성 보기' 줄 30px 아래에 제목이 온다. */
 .doc-column {
   padding: 60px 0 160px;
@@ -1068,7 +1068,7 @@ button {
 .doc-title {
   display: block;
   width: 100%;
-  padding: 0 54px;
+  padding: 0 60px;
   margin-bottom: 20px;
   border: none;
   outline: none;
@@ -1108,6 +1108,8 @@ button {
 .bn-editor {
   font-family: var(--font);
   font-size: 16px;
+  /* 제목·속성과 같은 양옆 여백. 왼쪽 +·끌기 아이콘이 글자와 띄워질 자리도 된다. */
+  padding-inline: 60px;
 }
 
 /* 본문 */
@@ -1170,10 +1172,10 @@ button {
 }
 
 /* 블록 왼쪽의 + 와 드래그 손잡이 */
-/* 본문 글자는 줄 상자 안에서 아래쪽에 그려져서, 아이콘을 2px 내려 글자와 수평을 맞춘다. */
+/* 본문 글자는 줄 상자 안에서 아래쪽에 그려져서 아이콘을 2px 내리고, 글자와 7px 띄우려고 왼쪽으로 6px 민다. */
 .bn-side-menu .mantine-UnstyledButton-root {
   border-radius: 6px;
-  transform: translateY(2px);
+  transform: translate(-6px, 2px);
 }
 
 .bn-side-menu .mantine-UnstyledButton-root:not(.mantine-Menu-item):hover svg {
@@ -1240,7 +1242,7 @@ button {
 
 /* 문서 아래 하위 항목 목록 */
 .doc-children {
-  margin: 40px 54px 0;
+  margin: 40px 60px 0;
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
@@ -1466,7 +1468,7 @@ button {
 
 /* 문서 속성 */
 .doc-props {
-  padding: 0 54px;
+  padding: 0 60px;
 }
 
 /* '속성 보기' 아래, 본문 위 */
@@ -1651,7 +1653,7 @@ button {
 /* 제목 위 '속성 보기' 줄. 글자 크기만큼 자리를 늘 비워 두어, 나타나도 제목이 움직이지 않는다. */
 .doc-props-bar {
   height: 30px;
-  padding: 0 54px;
+  padding: 0 60px;
 }
 
 .doc-props-toggle {
