@@ -15,14 +15,15 @@ interface Props {
 }
 
 /**
- * 문서 맨 위 줄. 왼쪽은 보는 방식(넓게 보기·속성), 오른쪽은 ⋯ 메뉴와 닫기.
+ * 문서 맨 위 줄. 오른쪽 끝에 보기 버튼(넓게 보기·속성)과 동작 버튼(⋯ 메뉴·닫기)을 모은다.
  * 문서를 내려도 그 자리에 떠 있다.
  */
 export function DocBar(props: Props) {
   const { wide, single, propsOpen } = props;
   return (
-    <>
-      <div className="doc-bar doc-bar-left">
+    <div className="doc-bar doc-bar-right">
+      {/* 보기 버튼과 동작 버튼 사이를 띄워서 닫기를 잘못 누르지 않게 한다. */}
+      <div className="doc-bar-group">
         {single ? (
           !READ_ONLY && (
             <button
@@ -82,13 +83,13 @@ export function DocBar(props: Props) {
           </button>
         )}
       </div>
-      <div className="doc-bar doc-bar-right">
+      <div className="doc-bar-group">
         {props.remove && <MoreMenu remove={props.remove} />}
         <button className="doc-bar-icon doc-close" aria-label="문서 닫기" onClick={props.onClose}>
           ×
         </button>
       </div>
-    </>
+    </div>
   );
 }
 

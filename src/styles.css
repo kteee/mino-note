@@ -1548,7 +1548,7 @@ button {
   margin-top: 3px;
 }
 
-/* 문서 맨 위 줄: 왼쪽은 넓게 보기·속성, 오른쪽은 ⋯ 메뉴와 닫기. 문서를 내려도 그 자리에 있다. */
+/* 문서 맨 위 줄: 오른쪽 끝에 보기 버튼과 동작 버튼을 모은다. 문서를 내려도 그 자리에 있다. */
 .doc-bar {
   position: absolute;
   top: 12px;
@@ -1558,12 +1558,15 @@ button {
   gap: 4px;
 }
 
-.doc-bar-left {
-  left: 14px;
-}
-
 .doc-bar-right {
   right: 14px;
+  gap: 14px;
+}
+
+.doc-bar-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .doc-bar-icon {
