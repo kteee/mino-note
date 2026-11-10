@@ -49,7 +49,7 @@ export function DocProperties({
   onChange: (status?: NodeStatus) => void;
 }) {
   const [open, setOpen] = useState(Boolean(status));
-  if (READ_ONLY && !status) return <div className="doc-props-space" />;
+  if (READ_ONLY && !status) return null;
 
   return (
     <div className="doc-props">

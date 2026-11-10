@@ -1117,9 +1117,9 @@ button {
   overflow-y: auto;
 }
 
-/* 양옆 여백(제목·본문의 54px)은 고정하고, 글 폭은 문서 칸에 맞춰 늘어난다. 위 40px 아래에 속성 줄(30px)이 온다. */
+/* 양옆 여백(제목·본문의 54px)은 고정하고, 글 폭은 문서 칸에 맞춰 늘어난다. */
 .doc-column {
-  padding: 40px 0 160px;
+  padding: 70px 0 160px;
 }
 
 .doc-title {
@@ -1540,21 +1540,20 @@ button {
 
 /* 문서 속성 */
 .doc-props {
-  min-height: 30px;
   padding: 0 54px;
 }
 
-.doc-props-space {
-  height: 30px;
-}
-
+/* 삭제·× 버튼과 같은 줄의 왼쪽 끝. 문서를 내려도 그 자리에 있다. */
 .doc-props-toggle {
-  height: 26px;
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  z-index: 3;
+  height: 28px;
   padding: 0 8px;
-  margin-left: -8px;
   border-radius: 6px;
   font-size: 13px;
-  color: var(--text-faint);
+  color: var(--text-soft);
 }
 
 .doc-props-toggle:hover {
@@ -1562,8 +1561,9 @@ button {
   color: var(--text-soft);
 }
 
+/* 제목 바로 아래, 본문 위 */
 .doc-props-panel {
-  margin: 4px 0 16px;
+  margin: 0 0 20px;
   padding: 6px 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);

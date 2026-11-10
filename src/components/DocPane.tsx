@@ -41,11 +41,6 @@ export function DocPane({ topic, actions, onError, editTitleId, onTitleEditStart
   return (
     <div className="doc-pane">
       <div className="doc-column">
-        <DocProperties
-          key={`props:${node.id}`}
-          status={node.status}
-          onChange={(status) => actions.setStatus(node.id, status)}
-        />
         <DocTitle
           key={`title:${node.id}`}
           value={node.title}
@@ -53,6 +48,11 @@ export function DocPane({ topic, actions, onError, editTitleId, onTitleEditStart
           onEnter={() => handle.current?.focus()}
           startEditing={editTitleId === node.id}
           onEditStarted={onTitleEditStarted}
+        />
+        <DocProperties
+          key={`props:${node.id}`}
+          status={node.status}
+          onChange={(status) => actions.setStatus(node.id, status)}
         />
         <NodeLinkContext.Provider value={links}>
           <DocEditor
