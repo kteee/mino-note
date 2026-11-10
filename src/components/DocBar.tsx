@@ -35,7 +35,7 @@ export function DocBar(props: Props) {
           )
         ) : (
           <button
-            className="doc-bar-icon doc-bar-bordered"
+            className="doc-bar-icon"
             aria-label={wide ? "트리와 같이 보기" : "문서 넓게 보기"}
             title={wide ? "트리와 같이 보기" : "문서 넓게 보기"}
             onClick={props.onToggleWide}
@@ -60,7 +60,7 @@ export function DocBar(props: Props) {
         )}
         {!READ_ONLY && (
           <button
-            className={`doc-bar-icon doc-bar-bordered ${propsOpen ? "active" : ""}`}
+            className={`doc-bar-icon ${propsOpen ? "active" : ""}`}
             aria-label={propsOpen ? "속성 닫기" : "속성 열기"}
             title={propsOpen ? "속성 닫기" : "속성 열기"}
             aria-pressed={propsOpen}
