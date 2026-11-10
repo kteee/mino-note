@@ -52,22 +52,24 @@ export function DocPane({
   return (
     <div className="doc-pane">
       <div className="doc-column">
-        <DocTitle
-          key={`title:${node.id}`}
-          value={node.title}
-          onChange={(title) => actions.renameLive(node.id, title)}
-          onEnter={() => handle.current?.focus()}
-          startEditing={editTitleId === node.id}
-          onEditStarted={onTitleEditStarted}
-        />
-        {/* 제목 바로 아래의 '속성 보기'. 공개 사이트는 속성이 있으면 늘 펼쳐 둔다. */}
-        {!READ_ONLY && (
+        {/* 노션처럼 제목 위에 '속성 보기'를 두고, 제목 근처에 마우스를 올릴 때만 보인다. */}
+        <div className="doc-head">
           <div className="doc-props-bar">
-            <button className="doc-props-toggle" onClick={onToggleProps}>
-              {propsOpen ? "속성 숨기기" : "속성 보기"}
-            </button>
+            {!READ_ONLY && (
+              <button className="doc-props-toggle" onClick={onToggleProps}>
+                {propsOpen ? "속성 숨기기" : "속성 보기"}
+              </button>
+            )}
           </div>
-        )}
+          <DocTitle
+            key={`title:${node.id}`}
+            value={node.title}
+            onChange={(title) => actions.renameLive(node.id, title)}
+            onEnter={() => handle.current?.focus()}
+            startEditing={editTitleId === node.id}
+            onEditStarted={onTitleEditStarted}
+          />
+        </div>
         <DocProperties
           key={`props:${node.id}`}
           open={propsOpen}

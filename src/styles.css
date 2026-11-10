@@ -1059,9 +1059,10 @@ button {
   overflow-y: auto;
 }
 
-/* 양옆 여백(제목·본문의 54px)은 고정하고, 글 폭은 문서 칸에 맞춰 늘어난다. */
+/* 양옆 여백(제목·본문의 54px)은 고정하고, 글 폭은 문서 칸에 맞춰 늘어난다.
+   위 40px + '속성 보기' 줄 30px 아래에 제목이 와서 제목 위치는 70px 그대로다. */
 .doc-column {
-  padding: 70px 0 160px;
+  padding: 40px 0 160px;
 }
 
 .doc-title {
@@ -1174,7 +1175,7 @@ button {
 }
 
 .bn-side-menu .mantine-UnstyledButton-root:not(.mantine-Menu-item):hover svg {
-  color: var(--focus);
+  color: var(--text-soft);
 }
 
 /* 알림 */
@@ -1645,19 +1646,27 @@ button {
   color: var(--danger);
 }
 
-/* 제목 바로 아래 '속성 보기'. 평소엔 글자만, 마우스를 올리면 회색 배경 */
+/* 제목 위 '속성 보기' 줄. 글자 크기만큼 자리를 늘 비워 두어, 나타나도 제목이 움직이지 않는다. */
 .doc-props-bar {
-  margin: -8px 0 16px;
+  height: 30px;
   padding: 0 54px;
 }
 
 .doc-props-toggle {
+  opacity: 0;
+  transition: opacity 120ms;
   height: 26px;
   padding: 0 9px;
   border-radius: 6px;
   margin-left: -9px;
   font-size: 13px;
   color: var(--text-soft);
+}
+
+/* 제목 근처에 마우스를 올리거나 키보드로 고를 때만 보인다 */
+.doc-head:hover .doc-props-toggle,
+.doc-props-toggle:focus-visible {
+  opacity: 1;
 }
 
 .doc-props-toggle:hover {
