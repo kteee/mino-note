@@ -1694,7 +1694,9 @@ button {
   background: var(--hover);
 }
 
-/* 글자를 끌어 고르는 동안 본문 왼쪽 아이콘은 마우스를 통과시킨다(DocEditor 참고). */
-.text-selecting .bn-side-menu {
+/* 글자를 끌어 고르는 동안 본문 왼쪽 아이콘과 그 아이콘을 띄우는 바깥 칸은 마우스를 통과시킨다(DocEditor 참고).
+   이 칸들은 문서 글자 바깥에 있어서, 그 위를 지나면 크롬이 선택 끝을 문서 맨 앞으로 잡는다. */
+.text-selecting .bn-side-menu,
+.text-selecting .bn-root div:has(.bn-side-menu) {
   pointer-events: none;
 }
