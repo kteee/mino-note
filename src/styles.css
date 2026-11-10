@@ -1564,13 +1564,6 @@ button {
 
 .doc-bar-right {
   right: 14px;
-  gap: 14px;
-}
-
-.doc-bar-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .doc-bar-icon {

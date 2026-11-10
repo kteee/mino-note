@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { READ_ONLY } from "../config";
+import { SidebarIcon } from "./SidebarIcon";
 
 interface Props {
   wide: boolean;
@@ -15,15 +16,24 @@ interface Props {
 }
 
 /**
- * 문서 맨 위 줄. 왼쪽 끝은 넓게 보기, 오른쪽 끝은 보기 버튼(트리로 펼치기·속성)과
- * 동작 버튼(⋯ 메뉴·닫기). 문서를 내려도 그 자리에 떠 있다.
+ * 문서 맨 위 줄. 노션의 옆 패널처럼 왼쪽 끝에 닫기(»)와 넓게 보기,
+ * 오른쪽 끝에 속성과 ⋯ 메뉴를 둔다. 문서를 내려도 그 자리에 떠 있다.
  */
 export function DocBar(props: Props) {
   const { wide, single, propsOpen } = props;
   return (
     <>
-      {!single && (
-        <div className="doc-bar doc-bar-left">
+      <div className="doc-bar doc-bar-left">
+        {/* 문서가 오른쪽으로 밀려 닫히므로 오른쪽을 가리키는 화살표로 닫는다. */}
+        <button
+          className="doc-bar-icon"
+          aria-label="문서 닫기"
+          title="문서 닫기"
+          onClick={props.onClose}
+        >
+          <SidebarIcon open={false} />
+        </button>
+        {!single && (
           <button
             className="doc-bar-icon"
             aria-label={wide ? "트리와 같이 보기" : "문서 넓게 보기"}
@@ -47,50 +57,42 @@ export function DocBar(props: Props) {
               )}
             </svg>
           </button>
-        </div>
-      )}
+        )}
+      </div>
       <div className="doc-bar doc-bar-right">
-        {/* 보기 버튼과 동작 버튼 사이를 띄워서 닫기를 잘못 누르지 않게 한다. */}
-        <div className="doc-bar-group">
-          {single && !READ_ONLY && (
-            <button
-              className="doc-bar-text"
-              onClick={props.onGrow}
-              title="하위 항목을 만들어 트리로 정리해요"
-            >
-              트리로 펼치기
-            </button>
-          )}
-          {!READ_ONLY && (
-            <button
-              className={`doc-bar-icon ${propsOpen ? "active" : ""}`}
-              aria-label={propsOpen ? "속성 닫기" : "속성 열기"}
-              title={propsOpen ? "속성 닫기" : "속성 열기"}
-              aria-pressed={propsOpen}
-              onClick={props.onToggleProps}
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-              >
-                <path d="M2.5 4.5h11M2.5 11.5h11" />
-                <circle cx="10" cy="4.5" r="1.7" fill="var(--bg)" />
-                <circle cx="6" cy="11.5" r="1.7" fill="var(--bg)" />
-              </svg>
-            </button>
-          )}
-        </div>
-        <div className="doc-bar-group">
-          {props.remove && <MoreMenu remove={props.remove} />}
-          <button className="doc-bar-icon doc-close" aria-label="문서 닫기" onClick={props.onClose}>
-            ×
+        {single && !READ_ONLY && (
+          <button
+            className="doc-bar-text"
+            onClick={props.onGrow}
+            title="하위 항목을 만들어 트리로 정리해요"
+          >
+            트리로 펼치기
           </button>
-        </div>
+        )}
+        {!READ_ONLY && (
+          <button
+            className={`doc-bar-icon ${propsOpen ? "active" : ""}`}
+            aria-label={propsOpen ? "속성 닫기" : "속성 열기"}
+            title={propsOpen ? "속성 닫기" : "속성 열기"}
+            aria-pressed={propsOpen}
+            onClick={props.onToggleProps}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            >
+              <path d="M2.5 4.5h11M2.5 11.5h11" />
+              <circle cx="10" cy="4.5" r="1.7" fill="var(--bg)" />
+              <circle cx="6" cy="11.5" r="1.7" fill="var(--bg)" />
+            </svg>
+          </button>
+        )}
+        {props.remove && <MoreMenu remove={props.remove} />}
       </div>
     </>
   );
