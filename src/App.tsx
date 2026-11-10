@@ -226,8 +226,6 @@ export function App() {
           <DocBar
             wide={wide}
             single={single}
-            propsOpen={propsOpen}
-            onToggleProps={() => setPropsToggle({ id: node.id, open: !propsOpen })}
             onToggleWide={() => actions.setDocWide(!wide)}
             onGrow={growTree}
             onClose={closeDoc}
@@ -244,6 +242,7 @@ export function App() {
             actions={actions}
             onError={showError}
             propsOpen={propsOpen}
+            onToggleProps={() => setPropsToggle({ id: node.id, open: !propsOpen })}
             editTitleId={titleEditId}
             onTitleEditStarted={clearTitleEdit}
           />

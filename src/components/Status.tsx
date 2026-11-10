@@ -60,10 +60,14 @@ export function DocProperties({
     <div className="doc-props">
       {(open || READ_ONLY) && (
         <div className="doc-props-panel">
+          <div className="doc-props-heading">속성</div>
           {/* 공개 사이트에서 상태가 없으면 상태 줄을 뺀다 */}
           {(!READ_ONLY || status) && (
             <div className="doc-props-row">
-              <span className="doc-props-label">상태</span>
+              <span className="doc-props-label">
+                <PropIcon kind="status" />
+                상태
+              </span>
               <div className="doc-props-choices">
                 {(READ_ONLY ? (status ? [status] : []) : CHOICES).map((choice) => (
                   <button
@@ -81,11 +85,17 @@ export function DocProperties({
             </div>
           )}
           <div className="doc-props-row">
-            <span className="doc-props-label">작성일</span>
+            <span className="doc-props-label">
+              <PropIcon kind="created" />
+              작성일
+            </span>
             <span className="doc-props-value">{formatDate(createdAt)}</span>
           </div>
           <div className="doc-props-row">
-            <span className="doc-props-label">수정일</span>
+            <span className="doc-props-label">
+              <PropIcon kind="updated" />
+              수정일
+            </span>
             <span className="doc-props-value">{formatDate(updatedAt)}</span>
           </div>
         </div>
@@ -100,4 +110,39 @@ function formatDate(time?: number): string {
   const d = new Date(time);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 속성 이름 앞의 작은 아이콘 */
+function PropIcon({ kind }: { kind: "status" | "created" | "updated" }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {kind === "status" && (
+        <>
+          <circle cx="8" cy="8" r="5.75" />
+          <path d="M8 2.25a5.75 5.75 0 0 1 0 11.5z" fill="currentColor" />
+        </>
+      )}
+      {kind === "created" && (
+        <>
+          <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
+          <path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" />
+        </>
+      )}
+      {kind === "updated" && (
+        <>
+          <circle cx="8" cy="8" r="5.75" />
+          <path d="M8 5v3.25l2 1.25" />
+        </>
+      )}
+    </svg>
+  );
 }

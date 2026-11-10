@@ -6,8 +6,6 @@ interface Props {
   wide: boolean;
   /** 하위 항목이 없는 주제(문서 한 장)인지 */
   single: boolean;
-  propsOpen: boolean;
-  onToggleProps: () => void;
   onToggleWide: () => void;
   onGrow: () => void;
   onClose: () => void;
@@ -17,10 +15,10 @@ interface Props {
 
 /**
  * 문서 맨 위 줄. 노션의 옆 패널처럼 왼쪽 끝에 닫기(»)와 넓게 보기,
- * 오른쪽 끝에 속성과 ⋯ 메뉴를 둔다. 문서를 내려도 그 자리에 떠 있다.
+ * 오른쪽 끝에 ⋯ 메뉴를 둔다. 문서를 내려도 그 자리에 떠 있다.
  */
 export function DocBar(props: Props) {
-  const { wide, single, propsOpen } = props;
+  const { wide, single } = props;
   return (
     <>
       <div className="doc-bar doc-bar-left">
@@ -67,29 +65,6 @@ export function DocBar(props: Props) {
             title="하위 항목을 만들어 트리로 정리해요"
           >
             트리로 펼치기
-          </button>
-        )}
-        {!READ_ONLY && (
-          <button
-            className={`doc-bar-icon ${propsOpen ? "active" : ""}`}
-            aria-label={propsOpen ? "속성 닫기" : "속성 열기"}
-            title={propsOpen ? "속성 닫기" : "속성 열기"}
-            aria-pressed={propsOpen}
-            onClick={props.onToggleProps}
-          >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            >
-              <path d="M2.5 4.5h11M2.5 11.5h11" />
-              <circle cx="10" cy="4.5" r="1.7" fill="var(--bg)" />
-              <circle cx="6" cy="11.5" r="1.7" fill="var(--bg)" />
-            </svg>
           </button>
         )}
         {props.remove && <MoreMenu remove={props.remove} />}

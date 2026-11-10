@@ -14,6 +14,7 @@ interface Props {
   /** 새 주제를 만들었을 때처럼 이 항목의 제목을 바로 고치기 시작할 항목 */
   /** 속성 칸을 펼칠지(문서 위 '속성' 버튼) */
   propsOpen: boolean;
+  onToggleProps: () => void;
   editTitleId?: string | null;
   onTitleEditStarted?: () => void;
 }
@@ -23,6 +24,7 @@ export function DocPane({
   actions,
   onError,
   propsOpen,
+  onToggleProps,
   editTitleId,
   onTitleEditStarted,
 }: Props) {
@@ -58,6 +60,14 @@ export function DocPane({
           startEditing={editTitleId === node.id}
           onEditStarted={onTitleEditStarted}
         />
+        {/* 제목 바로 아래의 '속성 보기'. 공개 사이트는 속성이 있으면 늘 펼쳐 둔다. */}
+        {!READ_ONLY && (
+          <div className="doc-props-bar">
+            <button className="doc-props-toggle" onClick={onToggleProps}>
+              {propsOpen ? "속성 숨기기" : "속성 보기"}
+            </button>
+          </div>
+        )}
         <DocProperties
           key={`props:${node.id}`}
           open={propsOpen}
