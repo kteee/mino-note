@@ -1170,8 +1170,10 @@ button {
 }
 
 /* 블록 왼쪽의 + 와 드래그 손잡이 */
+/* 본문 글자는 줄 상자 안에서 아래쪽에 그려져서, 아이콘을 2px 내려 글자와 수평을 맞춘다. */
 .bn-side-menu .mantine-UnstyledButton-root {
   border-radius: 6px;
+  transform: translateY(2px);
 }
 
 .bn-side-menu .mantine-UnstyledButton-root:not(.mantine-Menu-item):hover svg {
