@@ -121,14 +121,42 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
     };
   }, [nodeId, onError, onSaved]);
 
-  const startTextSelect = (e: ReactMouseEvent) => {
+  /**
+   * 글자를 끌어 고르는 동안, 마우스가 본문 왼쪽 여백으로 나가면 크롬이 선택 끝을
+   * 문서 맨 앞으로 잡아 윗줄까지 선택된다. 그럴 때 선택 끝을 그 높이의 줄 맨 앞으로 바로잡는다.
+   */
+  const startTextSelect = (e: ReactMouseEvent<HTMLDivElement>) => {
     if (e.button !== 0 || (e.target as Element).closest(".bn-side-menu")) return;
+    const root = e.currentTarget.querySelector<HTMLElement>(".bn-editor");
+    if (!root) return;
     document.body.classList.add("text-selecting");
+    let x = e.clientX;
+    let y = e.clientY;
+
+    const fix = () => {
+      const box = root.getBoundingClientRect();
+      const textLeft = box.left + parseFloat(getComputedStyle(root).paddingLeft);
+      if (x >= textLeft) return;
+      const at = caretAt(textLeft + 1, y);
+      const sel = window.getSelection();
+      if (!at || !sel?.anchorNode || !root.contains(at.node)) return;
+      if (sel.focusNode === at.node && sel.focusOffset === at.offset) return;
+      sel.extend(at.node, at.offset);
+    };
+    const move = (ev: MouseEvent) => {
+      x = ev.clientX;
+      y = ev.clientY;
+      fix();
+    };
     const done = () => {
       document.body.classList.remove("text-selecting");
+      window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", done);
+      document.removeEventListener("selectionchange", fix);
     };
+    window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", done);
+    document.addEventListener("selectionchange", fix);
   };
 
   return (
@@ -163,4 +191,15 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
       </BlockNoteView>
     </div>
   );
+}
+
+/** 화면 좌표에 해당하는 글자 위치. 브라우저마다 이름이 다르다. */
+function caretAt(x: number, y: number): { node: Node; offset: number } | null {
+  const doc = document as Document & {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  };
+  const pos = doc.caretPositionFromPoint?.(x, y);
+  if (pos) return { node: pos.offsetNode, offset: pos.offset };
+  const range = document.caretRangeFromPoint?.(x, y);
+  return range ? { node: range.startContainer, offset: range.startOffset } : null;
 }
