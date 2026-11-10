@@ -1,6 +1,7 @@
 import {
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -8,7 +9,17 @@ import {
 } from "react";
 import { filterSuggestionItems, type BlockNoteEditor, type PartialBlock } from "@blocknote/core";
 import { ko } from "@blocknote/core/locales";
-import { SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
+import {
+  BlockColorsItem,
+  DragHandleMenu,
+  RemoveBlockItem,
+  SideMenu,
+  SideMenuController,
+  type SideMenuProps,
+  SuggestionMenuController,
+  useCreateBlockNote,
+  useDictionary,
+} from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/mantine";
 import { loadDoc, saveDoc } from "../data/db";
 import { READ_ONLY } from "../config";
@@ -137,6 +148,7 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
     <div className="doc-editor" onMouseDown={startTextSelect}>
       <BlockNoteView
         editor={editor}
+        sideMenu={false}
         theme="light"
         editable={!READ_ONLY}
         onChange={() => {
@@ -146,6 +158,8 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
         }}
       >
         {/* '@'를 치면 같은 주제의 다른 항목을 골라 링크로 넣는다. */}
+        {/* 끌기 아이콘 메뉴는 색을 먼저, 삭제를 아래에 둔다. */}
+        <SideMenuController sideMenu={DocSideMenu} />
         <SuggestionMenuController
           triggerCharacter="@"
           getItems={async (query) =>
@@ -163,4 +177,71 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
       </BlockNoteView>
     </div>
   );
+}
+
+/** 끌기 아이콘을 눌렀을 때 나오는 메뉴. 기본은 삭제가 먼저라 색을 위로 올린다. */
+function DocDragHandleMenu() {
+  const dict = useDictionary();
+  return (
+    <DragHandleMenu>
+      <BlockColorsItem>{dict.drag_handle.colors_menuitem}</BlockColorsItem>
+      <RemoveBlockItem>{dict.drag_handle.delete_menuitem}</RemoveBlockItem>
+    </DragHandleMenu>
+  );
+}
+
+/**
+ * 본문 왼쪽 +·끌기 아이콘. 편집기는 아이콘을 블록 위쪽 끝에 붙여서, 글자 크기와 위 여백이 다른
+ * 제목·목록 등에서는 첫 줄과 어긋난다. 나타날 때마다 그 블록 첫 줄을 재서 세로 가운데에 맞춘다.
+ */
+function DocSideMenu(props: SideMenuProps) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // 편집기가 아이콘 자리를 정한 다음에 재야 해서 한 박자 늦춘다.
+    const timer = window.setTimeout(() => alignToFirstLine(el), 0);
+    return () => window.clearTimeout(timer);
+  });
+
+  return (
+    <div ref={ref} className="doc-side-menu">
+      <SideMenu {...props} dragHandleMenu={DocDragHandleMenu} />
+    </div>
+  );
+}
+
+function alignToFirstLine(el: HTMLElement) {
+  const editor = el.closest(".bn-root")?.querySelector<HTMLElement>(".bn-editor");
+  if (!editor) return;
+  const previous = parseFloat(el.style.top) || 0;
+  const menu = el.getBoundingClientRect();
+  const menuTop = menu.top - previous;
+  const textLeft =
+    editor.getBoundingClientRect().left + parseFloat(getComputedStyle(editor).paddingLeft);
+  const block = document
+    .elementsFromPoint(textLeft + 4, menuTop + 4)
+    .map((n) => n.closest<HTMLElement>(".bn-block-content"))
+    .find((n): n is HTMLElement => n !== null);
+  if (!block) return;
+  const line = firstLine(block);
+  const shift = Math.round(line.top + line.height / 2 - (menuTop + menu.height / 2));
+  if (shift !== previous) el.style.top = `${shift}px`;
+}
+
+/** 블록 첫 줄의 위치. 글자가 없으면 줄 높이로, 글이 없는 블록(이미지 등)은 위쪽 28px로 본다. */
+function firstLine(block: HTMLElement): { top: number; height: number } {
+  const inline = block.querySelector<HTMLElement>(".bn-inline-content");
+  if (inline) {
+    const range = document.createRange();
+    range.selectNodeContents(inline);
+    const rect = Array.from(range.getClientRects()).find((r) => r.height > 0);
+    if (rect) return { top: rect.top, height: rect.height };
+    const box = inline.getBoundingClientRect();
+    const lh = parseFloat(getComputedStyle(inline).lineHeight) || box.height;
+    return { top: box.top, height: Math.min(lh, box.height) };
+  }
+  const box = block.getBoundingClientRect();
+  return { top: box.top, height: Math.min(28, box.height) };
 }

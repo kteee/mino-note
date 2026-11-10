@@ -1230,9 +1230,16 @@ button {
 
 /* 블록 왼쪽의 + 와 드래그 손잡이 */
 /* 본문 글자는 줄 상자 안에서 아래쪽에 그려져서 아이콘을 2px 내리고, 글자와 7px 띄우려고 왼쪽으로 6px 민다. */
+/* 글자와 7px 띄우려고 왼쪽으로 6px 옮긴다. transform으로 옮기면 누르는 순간 편집기의 눌림 규칙
+   (transform: none)이 덮어써서 아이콘이 들썩이므로 상대 위치로 옮긴다. 세로 위치는 DocSideMenu가 맞춘다. */
 .bn-side-menu .mantine-UnstyledButton-root {
+  position: relative;
+  left: -6px;
   border-radius: 6px;
-  transform: translate(-6px, 2px);
+}
+
+.doc-side-menu {
+  position: relative;
 }
 
 .bn-side-menu .mantine-UnstyledButton-root:not(.mantine-Menu-item):hover svg {
