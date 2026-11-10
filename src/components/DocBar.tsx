@@ -75,9 +75,9 @@ export function DocBar(props: Props) {
               strokeWidth="1.4"
               strokeLinecap="round"
             >
-              <path d="M2.5 5.5h11M2.5 10.5h11" />
-              <circle cx="10" cy="5.5" r="1.7" fill="var(--bg)" />
-              <circle cx="6" cy="10.5" r="1.7" fill="var(--bg)" />
+              <path d="M2.5 4.5h11M2.5 11.5h11" />
+              <circle cx="10" cy="4.5" r="1.7" fill="var(--bg)" />
+              <circle cx="6" cy="11.5" r="1.7" fill="var(--bg)" />
             </svg>
           </button>
         )}
