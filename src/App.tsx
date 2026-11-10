@@ -15,7 +15,8 @@ import { SidebarIcon } from "./components/SidebarIcon";
 
 interface Toast {
   message: string;
-  undo?: boolean;
+  /** 있으면 '되돌리기' 버튼을 보여 준다 */
+  onUndo?: () => void;
 }
 
 const SPLIT_KEY = "logic-note:split";
@@ -122,7 +123,7 @@ export function App() {
     actions.remove(id);
     setToast({
       message: below > 0 ? `'${title}' 삭제함 (하위 항목 ${below}개 포함)` : `'${title}' 삭제함`,
-      undo: true,
+      onUndo: actions.undo,
     });
   };
 
@@ -161,6 +162,12 @@ export function App() {
           onCreated={createdTopic}
           onTopicOpen={() => setAllDocs(false)}
           onAllDocs={openAllDocs}
+          onDeleteTopic={(id) => {
+            const t = workspace.topics.find((x) => x.id === id);
+            const title = (t && t.nodes[t.rootId].title) || "제목 없음";
+            actions.deleteTopic(id);
+            setToast({ message: `'${title}' 주제 삭제함`, onUndo: actions.restoreTopic });
+          }}
           onError={showError}
           onCollapse={() => changeSidebar(false)}
         />
@@ -261,10 +268,10 @@ export function App() {
       {toast && (
         <div className="toast" role="status">
           <span>{toast.message}</span>
-          {toast.undo && (
+          {toast.onUndo && (
             <button
               onClick={() => {
-                actions.undo();
+                toast.onUndo?.();
                 setToast(null);
               }}
             >

@@ -24,6 +24,7 @@ import {
 } from "../model/tree";
 import type { WorkspaceActions } from "../data/useWorkspace";
 import { useAutoHeight } from "./useAutoHeight";
+import { StatusMark } from "./Status";
 import { READ_ONLY } from "../config";
 
 interface Props {
@@ -496,7 +497,10 @@ export function TreePane({
             }}
           />
         ) : (
-          <span className={node.title ? "" : "untitled"}>{node.title || "제목 없음"}</span>
+          <>
+            <StatusMark status={node.status} />
+            <span className={node.title ? "" : "untitled"}>{node.title || "제목 없음"}</span>
+          </>
         )}
         {!isEditing && !READ_ONLY && (
           <div
@@ -638,9 +642,12 @@ export function TreePane({
             }}
           />
         ) : (
-          <span className={`outline-title ${node.title ? "" : "untitled"}`}>
-            {node.title || "제목 없음"}
-          </span>
+          <>
+            <StatusMark status={node.status} />
+            <span className={`outline-title ${node.title ? "" : "untitled"}`}>
+              {node.title || "제목 없음"}
+            </span>
+          </>
         )}
         <div className="outline-tools" onPointerDown={(e) => e.stopPropagation()}>
           {depth > 0 && node.children.length > 0 && (

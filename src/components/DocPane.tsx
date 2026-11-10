@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { outlineOrder, type Topic } from "../model/tree";
 import { NodeLinkContext } from "./NodeLink";
+import { DocProperties } from "./Status";
 import type { WorkspaceActions } from "../data/useWorkspace";
 import { DocEditor, type EditorHandle } from "./DocEditor";
 import { useAutoHeight } from "./useAutoHeight";
@@ -40,6 +41,11 @@ export function DocPane({ topic, actions, onError, editTitleId, onTitleEditStart
   return (
     <div className="doc-pane">
       <div className="doc-column">
+        <DocProperties
+          key={`props:${node.id}`}
+          status={node.status}
+          onChange={(status) => actions.setStatus(node.id, status)}
+        />
         <DocTitle
           key={`title:${node.id}`}
           value={node.title}

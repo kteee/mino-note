@@ -1117,11 +1117,9 @@ button {
   overflow-y: auto;
 }
 
-/* 칸이 넓어지면 글 폭도 같이 넓어지되, 한 줄이 너무 길어지지 않게 1200px에서 멈춘다. */
+/* 양옆 여백(제목·본문의 54px)은 고정하고, 글 폭은 문서 칸에 맞춰 늘어난다. 위 40px 아래에 속성 줄(30px)이 온다. */
 .doc-column {
-  max-width: clamp(760px, 80%, 1200px);
-  margin: 0 auto;
-  padding: 70px 0 160px;
+  padding: 40px 0 160px;
 }
 
 .doc-title {
@@ -1538,4 +1536,104 @@ button {
   border-radius: 3px;
   color: inherit;
   background: color-mix(in srgb, var(--focus) 28%, transparent);
+}
+
+/* 문서 속성 */
+.doc-props {
+  min-height: 30px;
+  padding: 0 54px;
+}
+
+.doc-props-space {
+  height: 30px;
+}
+
+.doc-props-toggle {
+  height: 26px;
+  padding: 0 8px;
+  margin-left: -8px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.doc-props-toggle:hover {
+  background: var(--hover);
+  color: var(--text-soft);
+}
+
+.doc-props-panel {
+  margin: 4px 0 16px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.doc-props-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+}
+
+.doc-props-label {
+  width: 72px;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+
+.doc-props-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.doc-props-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+
+.doc-props-choice:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.doc-props-choice.active {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--bg-soft);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.doc-props-choice:disabled {
+  cursor: default;
+}
+
+/* 상태 표시 */
+.status-mark {
+  flex: none;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+.status-mark.done {
+  color: #4aa96c;
+}
+
+.status-mark.doing {
+  color: #dd9a2b;
+}
+
+.outline-row .status-mark,
+.doc-props-choice .status-mark {
+  margin-right: 0;
+}
+
+.outline-row .status-mark {
+  margin-top: 3px;
 }

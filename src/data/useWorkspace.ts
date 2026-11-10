@@ -30,6 +30,13 @@ export function useWorkspace(onSaveError: () => void) {
   const timer = useRef<number | undefined>(undefined);
   const dirty = useRef(false);
   const frozen = useRef(false);
+  /** 되돌리기를 위해 방금 지운 주제를 잠시 기억한다. */
+  const lastDeleted = useRef<{
+    topic: Topic;
+    index: number;
+    wasActive: boolean;
+    placeholderId?: string;
+  } | null>(null);
   const onError = useRef(onSaveError);
   onError.current = onSaveError;
 
@@ -65,7 +72,10 @@ export function useWorkspace(onSaveError: () => void) {
         .then((backup) => {
           if (cancelled) return;
           const w = backup.workspace;
-          const initial = groups.normalizeGroups({ ...w, topics: w.topics.map(tree.assignBranchColors) });
+          const initial = groups.normalizeGroups({
+            ...w,
+            topics: w.topics.map(tree.assignBranchColors),
+          });
           current.current = initial;
           setWorkspace(initial);
         })
@@ -112,7 +122,10 @@ export function useWorkspace(onSaveError: () => void) {
 
     const patchActive = (change: Partial<Topic>) => {
       const w = current.current!;
-      commit({ ...w, topics: w.topics.map((t) => (t.id === w.activeId ? { ...t, ...change } : t)) });
+      commit({
+        ...w,
+        topics: w.topics.map((t) => (t.id === w.activeId ? { ...t, ...change } : t)),
+      });
     };
 
     /** 제목이 실제로 바뀌었을 때만 고친 시각을 남긴다. */
@@ -125,7 +138,10 @@ export function useWorkspace(onSaveError: () => void) {
     const apply = (next: Topic, historyKey?: string | false) => {
       const before = active();
       if (next === before) return;
-      if (historyKey !== false && (historyKey === undefined || historyKey !== lastHistoryKey.current)) {
+      if (
+        historyKey !== false &&
+        (historyKey === undefined || historyKey !== lastHistoryKey.current)
+      ) {
         const stack = history.current.get(before.id) ?? [];
         stack.push(before);
         if (stack.length > HISTORY_LIMIT) stack.shift();
@@ -159,6 +175,8 @@ export function useWorkspace(onSaveError: () => void) {
         apply(tree.selectNode(active(), nodeId), false);
       },
       resize: (id: string, width?: number) => apply(tree.resizeNode(active(), id, width)),
+      setStatus: (id: string, status?: tree.NodeStatus) =>
+        apply(tree.setNodeStatus(active(), id, status)),
       addChild: (parentId: string, side?: Side) => {
         const r = tree.addChild(active(), parentId, side);
         apply(r.topic);
@@ -181,7 +199,8 @@ export function useWorkspace(onSaveError: () => void) {
         const nodes = { ...snapshot.nodes };
         for (const [id, node] of Object.entries(nodes)) {
           const now = topic.nodes[id];
-          if (now && now.collapsed !== node.collapsed) nodes[id] = { ...node, collapsed: now.collapsed };
+          if (now && now.collapsed !== node.collapsed)
+            nodes[id] = { ...node, collapsed: now.collapsed };
         }
         const previous = {
           ...snapshot,
@@ -234,16 +253,43 @@ export function useWorkspace(onSaveError: () => void) {
         const next = groups.moveGroup(w, id, beforeId);
         if (next !== w) commit(next);
       },
+      /**
+       * 주제를 지운다. 문서는 다음 시작 때 정리되므로 restoreTopic으로 그대로 되살릴 수 있다.
+       */
       deleteTopic: (id: string) => {
         const w = current.current!;
+        const index = w.topics.findIndex((t) => t.id === id);
+        if (index < 0) return;
         const topics = w.topics.filter((t) => t.id !== id);
         history.current.delete(id);
         lastHistoryKey.current = null;
+        const deleted = { topic: w.topics[index], index, wasActive: w.activeId === id };
         if (topics.length === 0) {
-          commit({ ...firstWorkspace(), groups: w.groups });
+          const fresh = firstWorkspace();
+          lastDeleted.current = { ...deleted, placeholderId: fresh.topics[0].id };
+          commit({ ...fresh, groups: w.groups });
           return;
         }
+        lastDeleted.current = deleted;
         commit({ ...w, topics, activeId: w.activeId === id ? topics[0].id : w.activeId });
+      },
+      /** 방금 지운 주제를 원래 자리에 되살린다. */
+      restoreTopic: () => {
+        const d = lastDeleted.current;
+        if (!d) return;
+        lastDeleted.current = null;
+        const w = current.current!;
+        // 마지막 주제를 지울 때 대신 생긴 빈 주제는, 아직 손대지 않았으면 걷어 낸다.
+        const untouched = (t: Topic) =>
+          t.id === d.placeholderId &&
+          t.nodes[t.rootId].children.length === 0 &&
+          t.nodes[t.rootId].title === "새 주제";
+        const topics = w.topics.filter((t) => !untouched(t));
+        const known = w.groups.some((g) => g.id === d.topic.groupId);
+        const topic = known ? d.topic : { ...d.topic, groupId: undefined };
+        topics.splice(Math.min(d.index, topics.length), 0, topic);
+        const activeGone = !topics.some((t) => t.id === w.activeId);
+        commit({ ...w, topics, activeId: d.wasActive || activeGone ? topic.id : w.activeId });
       },
       exportBackup: async () => {
         flush();

@@ -16,6 +16,8 @@ interface Props {
   /** 주제를 골랐을 때('모든 문서'에서 주제 화면으로 돌아간다) */
   onTopicOpen: () => void;
   onAllDocs: () => void;
+  /** 주제를 지우고 되돌리기를 띄운다 */
+  onDeleteTopic: (id: string) => void;
   onError: (message: string) => void;
   onCollapse: () => void;
 }
@@ -47,6 +49,7 @@ export function Sidebar({
   activeId,
   onTopicOpen,
   onAllDocs,
+  onDeleteTopic,
   actions,
   onCreated,
   onError,
@@ -187,11 +190,7 @@ export function Sidebar({
         <button
           className="sidebar-delete"
           aria-label={`${titleOf(t)} 삭제`}
-          onClick={() => {
-            if (window.confirm(`'${titleOf(t)}' 주제와 안의 문서를 모두 삭제할까요?`)) {
-              actions.deleteTopic(t.id);
-            }
-          }}
+          onClick={() => onDeleteTopic(t.id)}
         >
           ×
         </button>

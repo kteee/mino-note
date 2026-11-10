@@ -12,6 +12,7 @@ import {
   removeNode,
   renameNode,
   selectNode,
+  setNodeStatus,
   toggleCollapsed,
   resizeNode,
   type Topic,
@@ -257,6 +258,22 @@ describe("항목 폭", () => {
     const { topic, a, b } = sample();
     const wide = resizeNode(topic, a, 320);
     expect(moveNode(wide, a, b, "inside").nodes[a].width).toBe(320);
+  });
+});
+
+describe("상태", () => {
+  it("상태를 정하고 비울 수 있다", () => {
+    const { topic, a } = sample();
+    const done = setNodeStatus(topic, a, "done");
+    expect(done.nodes[a].status).toBe("done");
+    expect(setNodeStatus(done, a).nodes[a].status).toBeUndefined();
+  });
+
+  it("같은 상태면 새 상태를 만들지 않는다", () => {
+    const { topic, a } = sample();
+    expect(setNodeStatus(topic, a)).toBe(topic);
+    const doing = setNodeStatus(topic, a, "doing");
+    expect(setNodeStatus(doing, a, "doing")).toBe(doing);
   });
 });
 

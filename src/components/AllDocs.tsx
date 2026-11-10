@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { outlineOrder } from "../model/tree";
+import { outlineOrder, type NodeStatus } from "../model/tree";
+import { StatusMark } from "./Status";
 import type { Workspace } from "../model/workspace";
 import { docText, snippet } from "../model/docText";
 import { loadAllDocs } from "../data/db";
@@ -19,6 +20,7 @@ interface Row {
   /** '공부 / C# 백엔드 › DI 수명주기' 같은 위치 */
   path: string;
   updatedAt?: number;
+  status?: NodeStatus;
   order: number;
 }
 
@@ -69,6 +71,7 @@ export function AllDocs({ workspace, onOpen, onClose, focusKey }: Props) {
           title: node.title || "제목 없음",
           path: prefix + where.join(" › "),
           updatedAt: node.updatedAt,
+          status: node.status,
           order: result.length,
         });
       }
@@ -120,7 +123,10 @@ export function AllDocs({ workspace, onOpen, onClose, focusKey }: Props) {
           {shown.map(({ row, preview }) => (
             <li key={row.nodeId}>
               <button className="all-docs-row" onClick={() => onOpen(row.topicId, row.nodeId)}>
-                <span className="all-docs-title">{highlight(row.title, q)}</span>
+                <span className="all-docs-title">
+                  <StatusMark status={row.status} />
+                  {highlight(row.title, q)}
+                </span>
                 {row.path && <span className="all-docs-path">{highlight(row.path, q)}</span>}
                 {preview && <span className="all-docs-preview">{highlight(preview, q)}</span>}
                 {row.updatedAt && <span className="all-docs-time">{timeAgo(row.updatedAt)}</span>}

@@ -13,6 +13,8 @@ export interface TreeNode {
   collapsed?: boolean;
   /** 제목이나 문서를 마지막으로 고친 시각(ms). 예전 데이터에는 없다. */
   updatedAt?: number;
+  /** 문서 속성의 상태. 없으면 표시하지 않는다. */
+  status?: NodeStatus;
 }
 
 export interface Topic {
@@ -32,6 +34,9 @@ export type Place = "before" | "after" | "inside";
 export type Direction = "up" | "down" | "left" | "right";
 export type Side = "left" | "right";
 export type TopicView = "tree" | "outline";
+export type NodeStatus = "doing" | "done";
+
+export const STATUS_LABELS: Record<NodeStatus, string> = { doing: "진행 중", done: "완료" };
 
 export const BRANCH_COLORS = [
   "#e8705f",
@@ -98,6 +103,13 @@ export function renameNode(topic: Topic, id: string, title: string): Topic {
   const node = topic.nodes[id];
   if (!node || node.title === title) return topic;
   return { ...topic, nodes: patch(topic, { ...node, title }) };
+}
+
+/** 상태를 정한다. 비우면 상태 표시가 사라진다. */
+export function setNodeStatus(topic: Topic, id: string, status?: NodeStatus): Topic {
+  const node = topic.nodes[id];
+  if (!node || node.status === status) return topic;
+  return { ...topic, nodes: patch(topic, { ...node, status }) };
 }
 
 /** 제목이나 문서를 고친 시각을 남긴다. '모든 문서'의 최근 수정순 정렬에 쓴다. */
