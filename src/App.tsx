@@ -11,6 +11,7 @@ import { AllDocs } from "./components/AllDocs";
 import { DocPane } from "./components/DocPane";
 import { Sidebar } from "./components/Sidebar";
 import { TreePane } from "./components/TreePane";
+import { SidebarIcon } from "./components/SidebarIcon";
 
 interface Toast {
   message: string;
@@ -192,7 +193,7 @@ export function App() {
               aria-label="사이드바 펼치기"
               onClick={() => changeSidebar(true)}
             >
-              »
+              <SidebarIcon open={false} />
             </button>
           )}
           <TreePane

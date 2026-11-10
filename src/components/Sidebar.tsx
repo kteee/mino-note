@@ -3,6 +3,7 @@ import type { Topic } from "../model/tree";
 import type { Group } from "../model/workspace";
 import type { WorkspaceActions } from "../data/useWorkspace";
 import { READ_ONLY } from "../config";
+import { SidebarIcon } from "./SidebarIcon";
 
 interface Props {
   topics: Topic[];
@@ -276,7 +277,7 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="sidebar-head">
         <button aria-label="사이드바 접기" title="사이드바 접기" onClick={onCollapse}>
-          «
+          <SidebarIcon open />
         </button>
         <div className="sidebar-actions">
           {!READ_ONLY && (

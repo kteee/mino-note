@@ -246,6 +246,11 @@ button {
   box-shadow: 0 0 0 1px var(--line);
 }
 
+.sidebar-icon {
+  display: block;
+  margin: auto;
+}
+
 .sidebar-open:hover {
   color: var(--text);
   background: var(--bg-soft);
