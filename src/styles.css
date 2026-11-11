@@ -1143,8 +1143,6 @@ button {
 .bn-editor [data-content-type="heading"]:not([data-level]),
 .bn-editor [data-content-type="heading"][data-level="1"] {
   --level: 1.6em;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line-strong);
 }
 
 .bn-editor [data-content-type="heading"][data-level="2"] {
