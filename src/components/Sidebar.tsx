@@ -4,6 +4,7 @@ import type { Group } from "../model/workspace";
 import type { WorkspaceActions } from "../data/useWorkspace";
 import { READ_ONLY } from "../config";
 import { SidebarIcon } from "./SidebarIcon";
+import type { AutoBackup } from "../data/autoBackup";
 
 interface Props {
   topics: Topic[];
@@ -18,6 +19,7 @@ interface Props {
   onAllDocs: () => void;
   /** 주제를 지우고 되돌리기를 띄운다 */
   onDeleteTopic: (id: string) => void;
+  backup: AutoBackup;
   onError: (message: string) => void;
   onCollapse: () => void;
 }
@@ -50,6 +52,7 @@ export function Sidebar({
   onTopicOpen,
   onAllDocs,
   onDeleteTopic,
+  backup,
   actions,
   onCreated,
   onError,
@@ -361,6 +364,7 @@ export function Sidebar({
         <div className="sidebar-foot sidebar-note">읽기 전용으로 공개한 공부 노트예요.</div>
       ) : (
         <div className="sidebar-foot">
+          <BackupStatusRow backup={backup} />
           <button
             onClick={() =>
               actions.exportBackup().catch(() => onError("백업 파일을 만들지 못했어요."))
@@ -464,4 +468,58 @@ function TopicIcon({ single }: { single: boolean }) {
       )}
     </svg>
   );
+}
+
+/** 사이드바 아래 자동 백업 상태. 켜져 있으면 폴더 이름과 마지막 저장 시각을 보여 준다. */
+function BackupStatusRow({ backup }: { backup: AutoBackup }) {
+  const { status } = backup;
+  // 'n분 전'이 흘러가도록 30초마다 다시 그린다.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (status.kind !== "on") return;
+    const timer = window.setInterval(() => setTick((n) => n + 1), 30000);
+    return () => window.clearInterval(timer);
+  }, [status.kind]);
+
+  if (status.kind === "unsupported") return null;
+  if (status.kind === "off") {
+    return (
+      <button
+        className="sidebar-backup"
+        title="고른 폴더에 노트 백업을 자동으로 저장해요. 클라우드 폴더를 고르면 클라우드에도 남아요."
+        onClick={backup.choose}
+      >
+        자동 백업 켜기…
+      </button>
+    );
+  }
+  if (status.kind === "reconnect" || status.kind === "error") {
+    return (
+      <button className="sidebar-backup warn" onClick={backup.reconnect}>
+        {status.kind === "reconnect" ? "자동 백업 다시 연결" : "자동 백업 실패 · 다시 연결"}
+        <span className="sidebar-backup-folder">{status.folder}</span>
+      </button>
+    );
+  }
+  return (
+    <div className="sidebar-backup on" title={`'${status.folder}' 폴더에 자동으로 저장하고 있어요`}>
+      <span className="sidebar-backup-dot" />
+      <span className="sidebar-backup-text">
+        자동 백업 · {status.folder}
+        <span className="sidebar-backup-time">
+          {status.savedAt ? `${savedAgo(status.savedAt)} 저장` : "저장 대기 중"}
+        </span>
+      </span>
+      <button className="sidebar-backup-off" onClick={backup.turnOff} title="자동 백업 끄기">
+        끄기
+      </button>
+    </div>
+  );
+}
+
+function savedAgo(time: number): string {
+  const minutes = Math.floor((Date.now() - time) / 60000);
+  if (minutes < 1) return "방금";
+  if (minutes < 60) return `${minutes}분 전`;
+  return `${Math.floor(minutes / 60)}시간 전`;
 }

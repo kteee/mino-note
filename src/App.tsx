@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useWorkspace } from "./data/useWorkspace";
+import { useAutoBackup } from "./data/autoBackup";
 import { READ_ONLY } from "./config";
 import { AllDocs } from "./components/AllDocs";
 import { DocBar } from "./components/DocBar";
@@ -82,6 +83,7 @@ export function App() {
     [],
   );
   const { workspace, topic, actions, loadFailed } = useWorkspace(onSaveError);
+  const backup = useAutoBackup(workspace);
 
   useEffect(() => {
     if (!toast) return;
@@ -176,6 +178,7 @@ export function App() {
           onTopicOpen={() => setAllDocs(false)}
           onAllDocs={openAllDocs}
           onDeleteTopic={deleteTopic}
+          backup={backup}
           onError={showError}
           onCollapse={() => changeSidebar(false)}
         />

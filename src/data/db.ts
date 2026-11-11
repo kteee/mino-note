@@ -16,6 +16,12 @@ export interface Backup {
 const store = createStore("logic-note", "kv");
 const WORKSPACE_KEY = "workspace";
 const DOC_PREFIX = "doc:";
+/** 자동 백업 폴더. 브라우저가 폴더 접근 권한째로 기억해 둘 수 있게 그대로 저장한다. */
+const BACKUP_DIR_KEY = "backupDir";
+
+export const loadBackupDir = () => get<FileSystemDirectoryHandle>(BACKUP_DIR_KEY, store);
+export const saveBackupDir = (dir: FileSystemDirectoryHandle) => set(BACKUP_DIR_KEY, dir, store);
+export const clearBackupDir = () => del(BACKUP_DIR_KEY, store);
 
 /** 공개 빌드에서 읽어 온 노트. 문서도 여기서 꺼낸다. */
 let published: Backup | null = null;
@@ -84,7 +90,10 @@ export function isBackup(value: unknown): value is Backup {
 }
 
 export async function restoreBackup(backup: Backup) {
+  // 백업을 가져와도 자동 백업 폴더 설정은 그대로 둔다.
+  const dir = await loadBackupDir();
   await clear(store);
+  if (dir) await saveBackupDir(dir);
   await setMany(
     [
       [WORKSPACE_KEY, backup.workspace],
