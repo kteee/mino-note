@@ -1625,6 +1625,16 @@ button {
   margin-top: 3px;
 }
 
+/* 중요도 표시: 막대 세 개. 높음만 붉게 */
+.priority-mark {
+  flex: none;
+  color: var(--text-soft);
+}
+
+.priority-mark.high {
+  color: #e8705f;
+}
+
 /* 문서 맨 위 줄: 오른쪽 끝에 보기 버튼과 동작 버튼을 모은다. 문서를 내려도 그 자리에 있다. */
 .doc-bar {
   position: absolute;

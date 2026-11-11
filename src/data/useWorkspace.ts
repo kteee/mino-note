@@ -177,6 +177,8 @@ export function useWorkspace(onSaveError: () => void) {
       resize: (id: string, width?: number) => apply(tree.resizeNode(active(), id, width)),
       setStatus: (id: string, status?: tree.NodeStatus) =>
         apply(tree.setNodeStatus(active(), id, status)),
+      setPriority: (id: string, priority?: tree.NodePriority) =>
+        apply(tree.setNodePriority(active(), id, priority)),
       addChild: (parentId: string, side?: Side) => {
         const r = tree.addChild(active(), parentId, side);
         apply(r.topic);

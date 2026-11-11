@@ -74,9 +74,11 @@ export function DocPane({
           key={`props:${node.id}`}
           open={propsOpen}
           status={node.status}
+          priority={node.priority}
           createdAt={node.createdAt}
           updatedAt={node.updatedAt}
           onChange={(status) => actions.setStatus(node.id, status)}
+          onPriorityChange={(priority) => actions.setPriority(node.id, priority)}
         />
         <NodeLinkContext.Provider value={links}>
           <DocEditor
