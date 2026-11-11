@@ -1167,6 +1167,8 @@ button {
 }
 
 .bn-editor [data-content-type="quote"] blockquote {
+  /* 위아래 글과 붙어 답답해 보이지 않게 막대 바깥에 여백을 둔다 */
+  margin: 8px 0;
   padding: 0 0 0 14px;
   border-left: 3px solid var(--focus);
   color: var(--text);
