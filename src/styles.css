@@ -1151,11 +1151,6 @@ button {
   --level: 1.3em;
 }
 
-.bn-editor [data-content-type="heading"][data-level="2"] .bn-inline-content {
-  padding-left: 10px;
-  border-left: 3px solid var(--focus);
-}
-
 .bn-editor [data-content-type="heading"][data-level="3"] {
   --level: 1.1em;
 }
