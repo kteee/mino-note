@@ -602,7 +602,7 @@ export function TreePane({
     const rowColor = depth === 1 ? BRANCH_COLORS[branchColor(topic, id)] : color;
     const classes = [
       "outline-row",
-      depth === 0 ? "outline-root" : depth === 1 ? "outline-main" : "",
+      depth === 0 ? "outline-root" : depth === 1 ? "outline-main" : depth >= 3 ? "outline-deep" : "",
       topic.selectedId === id && !selectionHidden ? "selected" : "",
       drop?.id === id ? `drop-${drop.place}` : "",
     ].join(" ");
