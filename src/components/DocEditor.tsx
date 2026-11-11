@@ -17,6 +17,8 @@ import {
   SideMenuController,
   type SideMenuProps,
   SuggestionMenuController,
+  getDefaultReactSlashMenuItems,
+  type DefaultReactSuggestionItem,
   useCreateBlockNote,
   useDictionary,
 } from "@blocknote/react";
@@ -150,6 +152,7 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
       <BlockNoteView
         editor={editor}
         sideMenu={false}
+        slashMenu={false}
         theme="light"
         editable={!READ_ONLY}
         onChange={() => {
@@ -161,6 +164,11 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
         {/* '@'를 치면 같은 주제의 다른 항목을 골라 링크로 넣는다. */}
         {/* 끌기 아이콘 메뉴는 색을 먼저, 삭제를 아래에 둔다. */}
         <SideMenuController sideMenu={DocSideMenu} />
+        {/* / 메뉴. 기본은 제목 4가 '소제목' 묶음에 따로 있어서 제목 3 바로 아래로 옮긴다. */}
+        <SuggestionMenuController
+          triggerCharacter="/"
+          getItems={async (query) => filterSuggestionItems(slashItems(editor), query)}
+        />
         <SuggestionMenuController
           triggerCharacter="@"
           getItems={async (query) =>
@@ -245,4 +253,17 @@ function firstLine(block: HTMLElement): { top: number; height: number } {
   }
   const box = block.getBoundingClientRect();
   return { top: box.top, height: Math.min(28, box.height) };
+}
+
+type SlashItem = DefaultReactSuggestionItem & { key?: string };
+
+/** 기본 / 메뉴에서 제목 4를 제목 3 바로 다음, 같은 '제목' 묶음으로 옮긴다. */
+function slashItems(editor: BlockNoteEditor<any, any, any>): DefaultReactSuggestionItem[] {
+  const items = getDefaultReactSlashMenuItems(editor) as SlashItem[];
+  const at = items.findIndex((i) => i.key === "heading_4");
+  const h3 = items.find((i) => i.key === "heading_3");
+  if (at < 0 || !h3) return items;
+  const [h4] = items.splice(at, 1);
+  items.splice(items.indexOf(h3) + 1, 0, { ...h4, group: h3.group });
+  return items;
 }
