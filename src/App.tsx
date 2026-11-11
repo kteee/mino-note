@@ -100,7 +100,7 @@ export function App() {
 
   const node = topic.nodes[topic.selectedId];
   // 속성 칸은 상태가 있으면 펼친 채로 열고, 버튼으로 바꾼 건 그 항목에 머무는 동안만 기억한다.
-  const propsOpen = propsToggle?.id === node.id ? propsToggle.open : Boolean(node.status || node.priority);
+  const propsOpen = propsToggle?.id === node.id ? propsToggle.open : Boolean(node.status || node.priority === "important");
 
   const deleteTopic = (id: string) => {
     const t = workspace.topics.find((x) => x.id === id);

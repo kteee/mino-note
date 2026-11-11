@@ -35,11 +35,12 @@ export function StatusMark({ status }: { status?: NodeStatus }) {
 }
 
 const CHOICES: (NodeStatus | undefined)[] = [undefined, "doing", "done"];
-const PRIORITY_CHOICES: (NodePriority | undefined)[] = [undefined, "low", "medium", "high"];
+const PRIORITY_CHOICES: (NodePriority | undefined)[] = [undefined, "important"];
 
-/** 중요도 표시. 깃발 색으로 구분한다. */
+/** '중요' 표시. 노란 별 하나. 일반이면 아무것도 붙이지 않는다. */
 export function PriorityMark({ priority }: { priority?: NodePriority }) {
-  if (!priority) return null;
+  // 예전에 낮음·보통·높음으로 저장된 값은 일반으로 본다.
+  if (priority !== "important") return null;
   return (
     <svg
       className={`priority-mark ${priority}`}
@@ -48,15 +49,7 @@ export function PriorityMark({ priority }: { priority?: NodePriority }) {
       viewBox="0 0 16 16"
       aria-label={PRIORITY_LABELS[priority]}
     >
-      <path
-        d="M4 14V2.5M4 3h8l-2 2.75L12 8.5H4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M4 3h8l-2 2.75L12 8.5H4z" fill="currentColor" />
+      <path d={STAR} fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -68,7 +61,7 @@ export function PriorityMark({ priority }: { priority?: NodePriority }) {
 export function DocProperties({
   open,
   status,
-  priority,
+  priority: savedPriority,
   createdAt,
   updatedAt,
   onChange,
@@ -83,6 +76,7 @@ export function DocProperties({
   onPriorityChange: (priority?: NodePriority) => void;
 }) {
   // 공개 사이트는 보여 줄 속성이 하나라도 있으면 늘 펼친다.
+  const priority = savedPriority === "important" ? savedPriority : undefined;
   if (READ_ONLY && !status && !priority && !createdAt && !updatedAt) return null;
 
   return (
@@ -129,7 +123,7 @@ export function DocProperties({
                     onClick={() => onPriorityChange(choice)}
                   >
                     <PriorityMark priority={choice} />
-                    {choice ? PRIORITY_LABELS[choice] : "없음"}
+                    {choice ? PRIORITY_LABELS[choice] : "일반"}
                   </button>
                 ))}
               </div>
@@ -163,6 +157,9 @@ function formatDate(time?: number): string {
   return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** 16칸 상자 안의 다섯 꼭지 별 */
+const STAR = "M8 1.8l1.85 3.85 4.2.55-3.08 2.92.78 4.17L8 11.27l-3.75 2.02.78-4.17L1.95 6.2l4.2-.55z";
+
 /** 속성 이름 앞의 작은 아이콘 */
 function PropIcon({ kind }: { kind: "status" | "priority" | "created" | "updated" }) {
   return (
@@ -182,7 +179,7 @@ function PropIcon({ kind }: { kind: "status" | "priority" | "created" | "updated
           <path d="M8 2.25a5.75 5.75 0 0 1 0 11.5z" fill="currentColor" />
         </>
       )}
-      {kind === "priority" && <path d="M4 13.5V2.5M4 3h7.5l-1.75 2.75L11.5 8.5H4" />}
+      {kind === "priority" && <path d={STAR} />}
       {kind === "created" && (
         <>
           <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />

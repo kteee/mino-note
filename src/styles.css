@@ -1628,20 +1628,12 @@ button {
   margin-top: 3px;
 }
 
-/* 중요도 표시: 깃발. 낮음 회색, 보통 파랑, 높음 빨강. 보통을 주황으로 하면 진행 중 표시와 헷갈린다. */
+/* '중요' 표시: 노란 별 */
 .priority-mark {
   flex: none;
   margin-right: 6px;
   vertical-align: -2px;
-  color: var(--text-soft);
-}
-
-.priority-mark.medium {
-  color: #4a8fdc;
-}
-
-.priority-mark.high {
-  color: #e5484d;
+  color: #f2b01e;
 }
 
 /* 문서 맨 위 줄: 오른쪽 끝에 보기 버튼과 동작 버튼을 모은다. 문서를 내려도 그 자리에 있다. */

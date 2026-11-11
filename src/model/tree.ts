@@ -17,7 +17,7 @@ export interface TreeNode {
   createdAt?: number;
   /** 문서 속성의 상태. 없으면 표시하지 않는다. */
   status?: NodeStatus;
-  /** 문서 속성의 중요도. 없으면 정하지 않은 것이다. */
+  /** 문서 속성의 중요도. 없으면 일반이다. */
   priority?: NodePriority;
 }
 
@@ -39,10 +39,10 @@ export type Direction = "up" | "down" | "left" | "right";
 export type Side = "left" | "right";
 export type TopicView = "tree" | "outline";
 export type NodeStatus = "doing" | "done";
-export type NodePriority = "low" | "medium" | "high";
+export type NodePriority = "important";
 
 export const STATUS_LABELS: Record<NodeStatus, string> = { doing: "진행 중", done: "완료" };
-export const PRIORITY_LABELS: Record<NodePriority, string> = { low: "낮음", medium: "보통", high: "높음" };
+export const PRIORITY_LABELS: Record<NodePriority, string> = { important: "중요" };
 
 export const BRANCH_COLORS = [
   "#e8705f",
@@ -118,7 +118,7 @@ export function setNodeStatus(topic: Topic, id: string, status?: NodeStatus): To
   return { ...topic, nodes: patch(topic, { ...node, status }) };
 }
 
-/** 중요도를 정한다. 비우면 정하지 않은 상태로 돌아간다. */
+/** 중요도를 정한다. 비우면 일반으로 돌아간다. */
 export function setNodePriority(topic: Topic, id: string, priority?: NodePriority): Topic {
   const node = topic.nodes[id];
   if (!node || node.priority === priority) return topic;
