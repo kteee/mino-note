@@ -1119,6 +1119,8 @@ button {
 
 /* 구분선(---)은 편집기 기본색이 진해서 앱의 다른 선과 같은 연한 회색으로 */
 .bn-editor [data-content-type="divider"] hr {
+  /* 기본 위아래 여백(0.5em = 8px)이 좁아서 앞뒤 글과 띄운다 */
+  margin: 14px 0;
   border-top-color: rgba(43, 47, 54, 0.16);
 }
 
