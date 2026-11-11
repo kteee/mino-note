@@ -24,6 +24,7 @@ import { BlockNoteView } from "@blocknote/mantine";
 import { loadDoc, saveDoc } from "../data/db";
 import { READ_ONLY } from "../config";
 import { docSchema, NodeLinkContext } from "./NodeLink";
+import { capHeadingLevels } from "../model/docBlocks";
 
 const SAVE_DELAY = 400;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -86,7 +87,7 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
   const editor = useCreateBlockNote({
     schema: docSchema,
     initialContent: initial?.length
-      ? (initial as PartialBlock<
+      ? (capHeadingLevels(initial) as PartialBlock<
           typeof docSchema.blockSchema,
           typeof docSchema.inlineContentSchema,
           typeof docSchema.styleSchema
