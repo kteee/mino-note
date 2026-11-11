@@ -37,10 +37,9 @@ export function StatusMark({ status }: { status?: NodeStatus }) {
 const CHOICES: (NodeStatus | undefined)[] = [undefined, "doing", "done"];
 const PRIORITY_CHOICES: (NodePriority | undefined)[] = [undefined, "low", "medium", "high"];
 
-/** 중요도 표시. 막대 세 개 중 몇 개가 차는지로 보여 준다. */
+/** 중요도 표시. 깃발 색으로 구분한다. */
 export function PriorityMark({ priority }: { priority?: NodePriority }) {
   if (!priority) return null;
-  const filled = { low: 1, medium: 2, high: 3 }[priority];
   return (
     <svg
       className={`priority-mark ${priority}`}
@@ -49,18 +48,15 @@ export function PriorityMark({ priority }: { priority?: NodePriority }) {
       viewBox="0 0 16 16"
       aria-label={PRIORITY_LABELS[priority]}
     >
-      {[0, 1, 2].map((i) => (
-        <rect
-          key={i}
-          x={2 + i * 4.5}
-          y={10 - i * 3.5}
-          width="3"
-          height={4 + i * 3.5}
-          rx="1"
-          fill="currentColor"
-          opacity={i < filled ? 1 : 0.25}
-        />
-      ))}
+      <path
+        d="M4 14V2.5M4 3h8l-2 2.75L12 8.5H4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M4 3h8l-2 2.75L12 8.5H4z" fill="currentColor" />
     </svg>
   );
 }

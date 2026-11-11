@@ -1617,22 +1617,31 @@ button {
 }
 
 .outline-row .status-mark,
-.doc-props-choice .status-mark {
+.doc-props-choice .status-mark,
+.outline-row .priority-mark,
+.doc-props-choice .priority-mark {
   margin-right: 0;
 }
 
-.outline-row .status-mark {
+.outline-row .status-mark,
+.outline-row .priority-mark {
   margin-top: 3px;
 }
 
-/* 중요도 표시: 막대 세 개. 높음만 붉게 */
+/* 중요도 표시: 깃발. 낮음 회색, 보통 파랑, 높음 빨강. 보통을 주황으로 하면 진행 중 표시와 헷갈린다. */
 .priority-mark {
   flex: none;
+  margin-right: 6px;
+  vertical-align: -2px;
   color: var(--text-soft);
 }
 
+.priority-mark.medium {
+  color: #4a8fdc;
+}
+
 .priority-mark.high {
-  color: #e8705f;
+  color: #e5484d;
 }
 
 /* 문서 맨 위 줄: 오른쪽 끝에 보기 버튼과 동작 버튼을 모은다. 문서를 내려도 그 자리에 있다. */

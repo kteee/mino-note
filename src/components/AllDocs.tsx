@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { outlineOrder, type NodeStatus } from "../model/tree";
-import { StatusMark } from "./Status";
+import { outlineOrder, type NodePriority, type NodeStatus } from "../model/tree";
+import { PriorityMark, StatusMark } from "./Status";
 import type { Workspace } from "../model/workspace";
 import { docText, snippet } from "../model/docText";
 import { loadAllDocs } from "../data/db";
@@ -21,6 +21,7 @@ interface Row {
   path: string;
   updatedAt?: number;
   status?: NodeStatus;
+  priority?: NodePriority;
   order: number;
 }
 
@@ -72,6 +73,7 @@ export function AllDocs({ workspace, onOpen, onClose, focusKey }: Props) {
           path: prefix + where.join(" › "),
           updatedAt: node.updatedAt,
           status: node.status,
+          priority: node.priority,
           order: result.length,
         });
       }
@@ -125,6 +127,7 @@ export function AllDocs({ workspace, onOpen, onClose, focusKey }: Props) {
               <button className="all-docs-row" onClick={() => onOpen(row.topicId, row.nodeId)}>
                 <span className="all-docs-title">
                   <StatusMark status={row.status} />
+                  <PriorityMark priority={row.priority} />
                   {highlight(row.title, q)}
                 </span>
                 {row.path && <span className="all-docs-path">{highlight(row.path, q)}</span>}

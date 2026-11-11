@@ -24,7 +24,7 @@ import {
 } from "../model/tree";
 import type { WorkspaceActions } from "../data/useWorkspace";
 import { useAutoHeight } from "./useAutoHeight";
-import { StatusMark } from "./Status";
+import { PriorityMark, StatusMark } from "./Status";
 import { READ_ONLY } from "../config";
 
 interface Props {
@@ -379,6 +379,17 @@ export function TreePane({
     window.addEventListener("pointerup", up);
   };
 
+  /** 제목이 줄바꿈 없이 한 줄에 다 들어가는 항목 폭 */
+  const oneLineWidth = (el: HTMLElement) => {
+    const { width, maxWidth } = el.style;
+    el.style.width = "max-content";
+    el.style.maxWidth = "none";
+    const w = el.offsetWidth;
+    el.style.width = width;
+    el.style.maxWidth = maxWidth;
+    return Math.ceil(w) + 1;
+  };
+
   /** 끄는 동안은 화면만 바꾸고, 놓을 때 한 번만 저장해서 실행 취소가 한 번에 되돌린다. */
   const startNodeResize = (e: ReactPointerEvent, id: string, fromLeft: boolean) => {
     e.stopPropagation();
@@ -499,17 +510,18 @@ export function TreePane({
         ) : (
           <>
             <StatusMark status={node.status} />
+            <PriorityMark priority={node.priority} />
             <span className={node.title ? "" : "untitled"}>{node.title || "제목 없음"}</span>
           </>
         )}
         {!isEditing && !READ_ONLY && (
           <div
             className="node-resize"
-            title="끌어서 폭 조정 · 더블클릭으로 원래대로"
+            title="끌어서 폭 조정 · 더블클릭으로 한 줄로 펴기"
             onPointerDown={(e) => startNodeResize(e, id, fromLeft)}
             onDoubleClick={(e) => {
               e.stopPropagation();
-              actions.resize(id);
+              actions.resize(id, oneLineWidth(e.currentTarget.parentElement!));
             }}
           />
         )}
@@ -644,6 +656,7 @@ export function TreePane({
         ) : (
           <>
             <StatusMark status={node.status} />
+            <PriorityMark priority={node.priority} />
             <span className={`outline-title ${node.title ? "" : "untitled"}`}>
               {node.title || "제목 없음"}
             </span>
