@@ -1804,6 +1804,7 @@ button {
 }
 
 .doc-keyword-count {
+  margin-left: 5px;
   font-size: 12px;
   color: var(--text-faint);
 }
@@ -1827,25 +1828,9 @@ button {
   color: var(--text-soft);
 }
 
-/* '속성' 옆 '키워드'. 첫 버튼만 글자 줄에 맞춰 왼쪽으로 당긴다. */
+/* '속성 보기' 옆 '키워드 보기'. 첫 버튼만 글자 줄에 맞춰 왼쪽으로 당긴다. */
 .doc-props-toggle + .doc-props-toggle {
-  margin-left: 6px;
-}
-
-.doc-props-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.doc-toggle-arrow {
-  flex: none;
-  color: var(--text-faint);
-  transition: transform 150ms;
-}
-
-.doc-toggle-arrow.open {
-  transform: rotate(90deg);
+  margin-left: 2px;
 }
 
 /* 제목 근처에 마우스를 올리거나 키보드로 고를 때만 보인다 */
