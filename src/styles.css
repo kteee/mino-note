@@ -1089,16 +1089,16 @@ button {
 }
 
 /* 양옆 여백(제목·본문의 68px, 왼쪽 아이콘이 위쪽 » 버튼과 같은 14px 줄에 오게)은 고정하고, 글 폭은 문서 칸에 맞춰 늘어난다.
-   위 60px(위쪽 아이콘 줄과 20px 띄움) + '속성 보기' 줄 30px 아래에 제목이 온다. */
+   제목은 전과 같이 위에서 90px 자리에 오고, 그 아래 '속성 보기' 줄 30px이 제목과 본문 사이를 띄운다. */
 .doc-column {
-  padding: 60px 0 160px;
+  padding: 90px 0 160px;
 }
 
 .doc-title {
   display: block;
   width: 100%;
   padding: 0 68px;
-  margin-bottom: 30px;
+  margin-bottom: 0;
   border: none;
   outline: none;
   font-family: inherit;
@@ -1751,8 +1751,10 @@ button {
   color: var(--danger);
 }
 
-/* 제목 위 '속성 보기' 줄. 글자 크기만큼 자리를 늘 비워 두어, 나타나도 제목이 움직이지 않는다. */
+/* 제목 아래 '속성 보기' 줄. 자리를 늘 비워 두어 나타나도 본문이 움직이지 않고, 제목과 본문 사이를 띄운다. */
 .doc-props-bar {
+  display: flex;
+  align-items: center;
   height: 30px;
   padding: 0 68px;
 }
