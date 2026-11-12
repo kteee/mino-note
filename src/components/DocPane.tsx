@@ -63,14 +63,22 @@ export function DocPane({
           <div className="doc-props-bar">
             {!READ_ONLY && (
               <>
-                <button className="doc-props-toggle" onClick={onToggleProps}>
-                  {propsOpen ? "속성 숨기기" : "속성 보기"}
+                {/* 글자는 무엇을 여는지, 화살표는 지금 펼쳤는지를 보여 준다. */}
+                <button
+                  className="doc-props-toggle"
+                  aria-expanded={propsOpen}
+                  onClick={onToggleProps}
+                >
+                  <ToggleArrow open={propsOpen} />
+                  속성
                 </button>
                 <button
                   className="doc-props-toggle"
+                  aria-expanded={keywordsOpen}
                   onClick={() => onKeywordsOpen(!keywordsOpen)}
                 >
-                  {keywordsOpen ? "키워드 숨기기" : "키워드 보기"}
+                  <ToggleArrow open={keywordsOpen} />
+                  키워드
                   {node.keywords?.length ? (
                     <span className="doc-keyword-count">{node.keywords.length}</span>
                   ) : null}
@@ -131,6 +139,21 @@ export function DocPane({
         )}
       </div>
     </div>
+  );
+}
+
+/** 접힘 ▸, 펼침 ▾. 돌아가면서 바뀐다. */
+function ToggleArrow({ open }: { open: boolean }) {
+  return (
+    <svg
+      className={`doc-toggle-arrow ${open ? "open" : ""}`}
+      width="10"
+      height="10"
+      viewBox="0 0 10 10"
+      aria-hidden
+    >
+      <path d="M3.5 2 7 5 3.5 8z" fill="currentColor" />
+    </svg>
   );
 }
 
