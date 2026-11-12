@@ -18,6 +18,7 @@ import {
   clampNodeWidth,
   neighbor as treeNeighbor,
   outlineNeighbor,
+  STATUS_LABELS,
   type Place,
   type Side,
   type Topic,
@@ -62,8 +63,9 @@ interface ContextMenu {
   y: number;
 }
 
-const MENU_WIDTH = 120;
-const MENU_HEIGHT = 44;
+const MENU_WIDTH = 150;
+/** 상태 둘 + 중요 + 구분선 + 삭제. 화면 아래쪽에서 열 때 넘치지 않게 쓴다. */
+const MENU_HEIGHT = 150;
 const MENU_MARGIN = 8;
 const MIN_SCALE = 0.3;
 const MAX_SCALE = 1.6;
@@ -136,8 +138,6 @@ export function TreePane({
   const openMenu = (e: ReactMouseEvent, id: string) => {
     if (READ_ONLY || editingId === id) return;
     e.preventDefault();
-    // 루트를 지우는 건 주제 삭제라서 사이드바에서만 한다.
-    if (id === topic.rootId) return;
     setHiddenSelection(null);
     actions.select(id);
     focusPane();
@@ -837,19 +837,75 @@ export function TreePane({
           style={{ left: menu.x, top: menu.y, width: MENU_WIDTH }}
           onContextMenu={(e) => e.preventDefault()}
         >
-          <button
-            role="menuitem"
-            onClick={() => {
-              setMenu(null);
-              onRemove(menu.id);
-              focusPane();
-            }}
-          >
-            삭제
-          </button>
+          {/* 문서에 들어가지 않고 상태와 중요를 바로 정한다. 이미 켜진 것을 누르면 끈다. */}
+          {(["doing", "done"] as const).map((status) => {
+            const on = topic.nodes[menu.id]?.status === status;
+            return (
+              <button
+                key={status}
+                role="menuitemcheckbox"
+                aria-checked={on}
+                className={on ? "on" : ""}
+                onClick={() => {
+                  setMenu(null);
+                  actions.setStatus(menu.id, on ? undefined : status);
+                  focusPane();
+                }}
+              >
+                <StatusMark status={status} />
+                {STATUS_LABELS[status]}
+                {on && <MenuCheck />}
+              </button>
+            );
+          })}
+          {(() => {
+            const on = topic.nodes[menu.id]?.priority === "important";
+            return (
+              <button
+                role="menuitemcheckbox"
+                aria-checked={on}
+                className={on ? "on" : ""}
+                onClick={() => {
+                  setMenu(null);
+                  actions.setPriority(menu.id, on ? undefined : "important");
+                  focusPane();
+                }}
+              >
+                <PriorityMark priority="important" />
+                중요
+                {on && <MenuCheck />}
+              </button>
+            );
+          })()}
+          {/* 루트를 지우는 건 주제 삭제라서 사이드바에서만 한다. */}
+          {menu.id !== topic.rootId && (
+            <>
+              <div className="context-menu-line" />
+              <button
+                role="menuitem"
+                className="danger"
+                onClick={() => {
+                  setMenu(null);
+                  onRemove(menu.id);
+                  focusPane();
+                }}
+              >
+                삭제
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
+  );
+}
+
+/** 오른쪽 클릭 메뉴에서 켜져 있는 항목 끝의 체크 */
+function MenuCheck() {
+  return (
+    <svg className="context-menu-check" width="14" height="14" viewBox="0 0 16 16" fill="none">
+      <path d="M3.5 8.5 6.5 11.5 12.5 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

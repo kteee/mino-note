@@ -902,7 +902,9 @@ button {
 }
 
 .context-menu button {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   height: 32px;
   padding: 0 10px;
@@ -913,7 +915,26 @@ button {
 
 .context-menu button:hover {
   background: var(--hover);
+}
+
+.context-menu button.danger:hover {
   color: var(--danger);
+}
+
+.context-menu .status-mark,
+.context-menu .priority-mark {
+  margin-right: 0;
+}
+
+.context-menu-check {
+  margin-left: auto;
+  color: var(--text-soft);
+}
+
+.context-menu-line {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
 }
 
 .drag-ghost {
