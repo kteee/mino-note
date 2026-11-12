@@ -1777,9 +1777,10 @@ button {
   height: 26px;
   padding: 0 4px 0 10px;
   border-radius: 13px;
-  background: var(--hover);
+  background: var(--accent-soft);
   font-size: 13px;
-  color: var(--text);
+  font-weight: 500;
+  color: var(--accent);
 }
 
 .doc-keyword-remove {
@@ -1788,12 +1789,12 @@ button {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  color: var(--text-faint);
+  color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .doc-keyword-remove:hover {
-  color: var(--text);
-  background: rgba(43, 47, 54, 0.08);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .doc-keywords-empty {
