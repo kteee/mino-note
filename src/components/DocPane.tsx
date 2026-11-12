@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { outlineOrder, type Topic } from "../model/tree";
 import { NodeLinkContext } from "./NodeLink";
 import { DocProperties } from "./Status";
+import { DocKeywords } from "./Keywords";
 import type { WorkspaceActions } from "../data/useWorkspace";
 import { DocEditor, type EditorHandle } from "./DocEditor";
 import { useAutoHeight } from "./useAutoHeight";
@@ -30,6 +31,9 @@ export function DocPane({
 }: Props) {
   const handle: EditorHandle = useRef(null);
   const node = topic.nodes[topic.selectedId];
+  // 키워드 칸도 늘 접힌 채로 열고, 펼친 건 그 항목에 머무는 동안만 기억한다.
+  const [keywordsToggle, setKeywordsToggle] = useState<{ id: string; open: boolean } | null>(null);
+  const keywordsOpen = keywordsToggle?.id === node.id && keywordsToggle.open;
 
   const links = useMemo(
     () => ({
@@ -56,9 +60,20 @@ export function DocPane({
         <div className="doc-head">
           <div className="doc-props-bar">
             {!READ_ONLY && (
-              <button className="doc-props-toggle" onClick={onToggleProps}>
-                {propsOpen ? "속성 숨기기" : "속성 보기"}
-              </button>
+              <>
+                <button className="doc-props-toggle" onClick={onToggleProps}>
+                  {propsOpen ? "속성 숨기기" : "속성 보기"}
+                </button>
+                <button
+                  className="doc-props-toggle"
+                  onClick={() => setKeywordsToggle({ id: node.id, open: !keywordsOpen })}
+                >
+                  {keywordsOpen ? "키워드 숨기기" : "키워드 보기"}
+                  {node.keywords?.length ? (
+                    <span className="doc-keyword-count">{node.keywords.length}</span>
+                  ) : null}
+                </button>
+              </>
             )}
           </div>
           <DocTitle
@@ -80,6 +95,11 @@ export function DocPane({
           onChange={(status) => actions.setStatus(node.id, status)}
           onPriorityChange={(priority) => actions.setPriority(node.id, priority)}
         />
+        <DocKeywords
+          open={keywordsOpen}
+          keywords={node.keywords}
+          onRemove={(word) => actions.removeKeyword(node.id, word)}
+        />
         <NodeLinkContext.Provider value={links}>
           <DocEditor
             key={node.id}
@@ -87,6 +107,11 @@ export function DocPane({
             handle={handle}
             onError={onError}
             onSaved={actions.touch}
+            onAddKeyword={(text) => {
+              actions.addKeyword(node.id, text);
+              // 등록한 게 보이도록 키워드 칸을 펼친다.
+              setKeywordsToggle({ id: node.id, open: true });
+            }}
           />
         </NodeLinkContext.Provider>
         {node.children.length > 0 && (

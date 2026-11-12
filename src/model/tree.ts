@@ -19,6 +19,8 @@ export interface TreeNode {
   status?: NodeStatus;
   /** 문서 속성의 중요도. 없으면 일반이다. */
   priority?: NodePriority;
+  /** 문서에서 골라 등록한 키워드. 등록한 순서대로다. */
+  keywords?: string[];
 }
 
 export interface Topic {
@@ -123,6 +125,34 @@ export function setNodePriority(topic: Topic, id: string, priority?: NodePriorit
   const node = topic.nodes[id];
   if (!node || node.priority === priority) return topic;
   return { ...topic, nodes: patch(topic, { ...node, priority }) };
+}
+
+/** 키워드로 쓸 글자. 줄바꿈과 겹친 빈칸을 한 칸으로 줄이고 너무 길면 자른다. */
+export function cleanKeyword(text: string): string {
+  return text.replace(/\s+/g, " ").trim().slice(0, KEYWORD_MAX);
+}
+
+const KEYWORD_MAX = 60;
+
+/** 키워드를 등록한다. 비었거나 이미 있으면(대소문자 무시) 그대로 둔다. */
+export function addKeyword(topic: Topic, id: string, text: string): Topic {
+  const node = topic.nodes[id];
+  const word = cleanKeyword(text);
+  if (!node || !word) return topic;
+  const keywords = node.keywords ?? [];
+  if (keywords.some((k) => k.toLowerCase() === word.toLowerCase())) return topic;
+  return { ...topic, nodes: patch(topic, { ...node, keywords: [...keywords, word] }) };
+}
+
+/** 키워드를 지운다. 마지막 하나를 지우면 칸 자체를 없앤다. */
+export function removeKeyword(topic: Topic, id: string, word: string): Topic {
+  const node = topic.nodes[id];
+  if (!node?.keywords?.includes(word)) return topic;
+  const keywords = node.keywords.filter((k) => k !== word);
+  return {
+    ...topic,
+    nodes: patch(topic, { ...node, keywords: keywords.length ? keywords : undefined }),
+  };
 }
 
 /** 제목이나 문서를 고친 시각을 남긴다. '모든 문서'의 최근 수정순 정렬에 쓴다. */

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   addChild,
+  addKeyword,
+  removeKeyword,
   addSibling,
   assignBranchColors,
   BRANCH_COLORS,
@@ -285,6 +287,25 @@ describe("상태", () => {
     expect(setNodeStatus(topic, a)).toBe(topic);
     const doing = setNodeStatus(topic, a, "doing");
     expect(setNodeStatus(doing, a, "doing")).toBe(doing);
+  });
+});
+
+describe("키워드", () => {
+  it("빈칸을 정리해 등록하고 같은 말은 한 번만 넣는다", () => {
+    const { topic, a } = sample();
+    const one = addKeyword(topic, a, "  의존성\n  주입 ");
+    expect(one.nodes[a].keywords).toEqual(["의존성 주입"]);
+    expect(addKeyword(one, a, "의존성 주입")).toBe(one);
+    expect(addKeyword(addKeyword(topic, a, "DI"), a, "di").nodes[a].keywords).toEqual(["DI"]);
+    expect(addKeyword(topic, a, "   ")).toBe(topic);
+  });
+
+  it("지우고, 다 지우면 칸을 없앤다", () => {
+    const { topic, a } = sample();
+    const two = addKeyword(addKeyword(topic, a, "A"), a, "B");
+    expect(removeKeyword(two, a, "A").nodes[a].keywords).toEqual(["B"]);
+    expect(removeKeyword(removeKeyword(two, a, "A"), a, "B").nodes[a].keywords).toBeUndefined();
+    expect(removeKeyword(two, a, "없음")).toBe(two);
   });
 });
 

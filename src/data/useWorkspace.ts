@@ -179,6 +179,8 @@ export function useWorkspace(onSaveError: () => void) {
         apply(tree.setNodeStatus(active(), id, status)),
       setPriority: (id: string, priority?: tree.NodePriority) =>
         apply(tree.setNodePriority(active(), id, priority)),
+      addKeyword: (id: string, text: string) => apply(tree.addKeyword(active(), id, text)),
+      removeKeyword: (id: string, word: string) => apply(tree.removeKeyword(active(), id, word)),
       addChild: (parentId: string, side?: Side) => {
         const r = tree.addChild(active(), parentId, side);
         apply(r.topic);

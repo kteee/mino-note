@@ -12,6 +12,9 @@ import { ko } from "@blocknote/core/locales";
 import {
   BlockColorsItem,
   DragHandleMenu,
+  FormattingToolbar,
+  FormattingToolbarController,
+  getFormattingToolbarItems,
   RemoveBlockItem,
   SideMenu,
   SideMenuController,
@@ -19,6 +22,8 @@ import {
   SuggestionMenuController,
   getDefaultReactSlashMenuItems,
   type DefaultReactSuggestionItem,
+  useBlockNoteEditor,
+  useComponentsContext,
   useCreateBlockNote,
   useDictionary,
 } from "@blocknote/react";
@@ -39,6 +44,8 @@ interface Props {
   onError: (message: string) => void;
   /** 문서를 저장한 뒤 부른다. 고친 시각을 남기는 데 쓴다. */
   onSaved: (nodeId: string) => void;
+  /** 글자를 끌어 고른 뒤 '키워드 등록'을 누르면 부른다. */
+  onAddKeyword: (text: string) => void;
 }
 
 function readAsDataUrl(file: File): Promise<string> {
@@ -53,7 +60,7 @@ function readAsDataUrl(file: File): Promise<string> {
   });
 }
 
-export function DocEditor({ nodeId, handle, onError, onSaved }: Props) {
+export function DocEditor({ nodeId, handle, onError, onSaved, onAddKeyword }: Props) {
   const [initial, setInitial] = useState<unknown[] | null | undefined>(undefined);
 
   useEffect(() => {
@@ -76,6 +83,7 @@ export function DocEditor({ nodeId, handle, onError, onSaved }: Props) {
       handle={handle}
       onError={onError}
       onSaved={onSaved}
+      onAddKeyword={onAddKeyword}
     />
   );
 }
@@ -84,7 +92,7 @@ interface LoadedProps extends Props {
   initial: unknown[] | null;
 }
 
-function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps) {
+function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword }: LoadedProps) {
   const { targets } = useContext(NodeLinkContext);
   const editor = useCreateBlockNote({
     schema: docSchema,
@@ -153,6 +161,7 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
         editor={editor}
         sideMenu={false}
         slashMenu={false}
+        formattingToolbar={false}
         theme="light"
         editable={!READ_ONLY}
         onChange={() => {
@@ -164,6 +173,15 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
         {/* '@'를 치면 같은 주제의 다른 항목을 골라 링크로 넣는다. */}
         {/* 끌기 아이콘 메뉴는 색을 먼저, 삭제를 아래에 둔다. */}
         <SideMenuController sideMenu={DocSideMenu} />
+        {/* 글자를 고르면 뜨는 도구 막대. 맨 앞에 '키워드 등록'을 더한다. */}
+        <FormattingToolbarController
+          formattingToolbar={() => (
+            <FormattingToolbar>
+              <KeywordButton key="keyword" onAdd={onAddKeyword} />
+              {getFormattingToolbarItems()}
+            </FormattingToolbar>
+          )}
+        />
         {/* / 메뉴. 기본은 제목 4가 '소제목' 묶음에 따로 있어서 제목 3 바로 아래로 옮긴다. */}
         <SuggestionMenuController
           triggerCharacter="/"
@@ -185,6 +203,22 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved }: LoadedProps
         />
       </BlockNoteView>
     </div>
+  );
+}
+
+/** 고른 글자를 이 문서의 키워드로 등록하는 도구 막대 버튼 */
+function KeywordButton({ onAdd }: { onAdd: (text: string) => void }) {
+  const editor = useBlockNoteEditor();
+  const Components = useComponentsContext()!;
+  return (
+    <Components.FormattingToolbar.Button
+      className="bn-button keyword-button"
+      mainTooltip="고른 글자를 키워드로 등록"
+      label="키워드 등록"
+      onClick={() => onAdd(editor.getSelectedText())}
+    >
+      키워드 등록
+    </Components.FormattingToolbar.Button>
   );
 }
 
