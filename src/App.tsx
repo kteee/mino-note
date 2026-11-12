@@ -23,6 +23,8 @@ interface Toast {
 
 const SPLIT_KEY = "logic-note:split";
 const SIDEBAR_KEY = "logic-note:sidebar";
+const PROPS_KEY = "logic-note:props-open";
+const KEYWORDS_KEY = "logic-note:keywords-open";
 const TOAST_MS = 5000;
 
 function loadSplit(): number {
@@ -42,6 +44,29 @@ function loadSidebarOpen(): boolean {
   }
 }
 
+/**
+ * 문서 위 '속성 보기'·'키워드 보기'처럼 모든 문서에 똑같이 적용되는 펼침 상태.
+ * 다시 열어도 그대로 이도록 브라우저에 기억해 둔다. 처음엔 접혀 있다.
+ */
+function useSharedToggle(key: string) {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(key) === "open";
+    } catch {
+      return false;
+    }
+  });
+  const change = (next: boolean) => {
+    setOpen(next);
+    try {
+      localStorage.setItem(key, next ? "open" : "closed");
+    } catch {
+      // 펼침 기억은 편의 기능이라 실패해도 그대로 둔다.
+    }
+  };
+  return [open, change] as const;
+}
+
 export function App() {
   const [toast, setToast] = useState<Toast | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -54,7 +79,8 @@ export function App() {
   const [searchFocus, setSearchFocus] = useState(0);
   /** 새 주제를 만들면 문서 제목부터 바로 고치게 한다 */
   const [titleEditId, setTitleEditId] = useState<string | null>(null);
-  const [propsToggle, setPropsToggle] = useState<{ id: string; open: boolean } | null>(null);
+  const [propsOpen, setPropsOpen] = useSharedToggle(PROPS_KEY);
+  const [keywordsOpen, setKeywordsOpen] = useSharedToggle(KEYWORDS_KEY);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const openAllDocs = useCallback(() => {
@@ -99,8 +125,6 @@ export function App() {
   const wide = docOpen && (single || (topic.docWide ?? false));
 
   const node = topic.nodes[topic.selectedId];
-  // 속성 칸은 늘 접힌 채로 열고, 버튼으로 펼친 건 그 항목에 머무는 동안만 기억한다.
-  const propsOpen = propsToggle?.id === node.id ? propsToggle.open : false;
 
   const deleteTopic = (id: string) => {
     const t = workspace.topics.find((x) => x.id === id);
@@ -245,7 +269,9 @@ export function App() {
             actions={actions}
             onError={showError}
             propsOpen={propsOpen}
-            onToggleProps={() => setPropsToggle({ id: node.id, open: !propsOpen })}
+            onToggleProps={() => setPropsOpen(!propsOpen)}
+            keywordsOpen={keywordsOpen}
+            onKeywordsOpen={setKeywordsOpen}
             editTitleId={titleEditId}
             onTitleEditStarted={clearTitleEdit}
           />

@@ -16,6 +16,9 @@ interface Props {
   /** 속성 칸을 펼칠지(문서 위 '속성' 버튼) */
   propsOpen: boolean;
   onToggleProps: () => void;
+  /** 키워드 칸을 펼칠지. 속성 칸처럼 모든 문서에 똑같이 적용된다. */
+  keywordsOpen: boolean;
+  onKeywordsOpen: (open: boolean) => void;
   editTitleId?: string | null;
   onTitleEditStarted?: () => void;
 }
@@ -26,14 +29,13 @@ export function DocPane({
   onError,
   propsOpen,
   onToggleProps,
+  keywordsOpen,
+  onKeywordsOpen,
   editTitleId,
   onTitleEditStarted,
 }: Props) {
   const handle: EditorHandle = useRef(null);
   const node = topic.nodes[topic.selectedId];
-  // 키워드 칸도 늘 접힌 채로 열고, 펼친 건 그 항목에 머무는 동안만 기억한다.
-  const [keywordsToggle, setKeywordsToggle] = useState<{ id: string; open: boolean } | null>(null);
-  const keywordsOpen = keywordsToggle?.id === node.id && keywordsToggle.open;
 
   const links = useMemo(
     () => ({
@@ -66,7 +68,7 @@ export function DocPane({
                 </button>
                 <button
                   className="doc-props-toggle"
-                  onClick={() => setKeywordsToggle({ id: node.id, open: !keywordsOpen })}
+                  onClick={() => onKeywordsOpen(!keywordsOpen)}
                 >
                   {keywordsOpen ? "키워드 숨기기" : "키워드 보기"}
                   {node.keywords?.length ? (
@@ -110,7 +112,7 @@ export function DocPane({
             onAddKeyword={(text) => {
               actions.addKeyword(node.id, text);
               // 등록한 게 보이도록 키워드 칸을 펼친다.
-              setKeywordsToggle({ id: node.id, open: true });
+              onKeywordsOpen(true);
             }}
           />
         </NodeLinkContext.Provider>
