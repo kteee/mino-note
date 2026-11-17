@@ -258,19 +258,26 @@ function DocSideMenu(props: SideMenuProps) {
 function alignToFirstLine(el: HTMLElement) {
   const editor = el.closest(".bn-root")?.querySelector<HTMLElement>(".bn-editor");
   if (!editor) return;
-  const previous = parseFloat(el.style.top) || 0;
+  const previousTop = parseFloat(el.style.top) || 0;
+  const previousLeft = parseFloat(el.style.left) || 0;
   const menu = el.getBoundingClientRect();
-  const menuTop = menu.top - previous;
+  // 편집기가 처음 놓은 자리(우리가 옮기기 전)
+  const menuTop = menu.top - previousTop;
+  const menuRight = menu.right - previousLeft;
   const textLeft =
     editor.getBoundingClientRect().left + parseFloat(getComputedStyle(editor).paddingLeft);
+  // 편집기는 아이콘을 그 블록 바로 왼쪽에 붙이므로, 아이콘 오른쪽 바로 옆이 그 블록이다.
   const block = document
-    .elementsFromPoint(textLeft + 4, menuTop + 4)
+    .elementsFromPoint(menuRight + 8, menuTop + 4)
     .map((n) => n.closest<HTMLElement>(".bn-block-content"))
     .find((n): n is HTMLElement => n !== null);
   if (!block) return;
   const line = firstLine(block);
-  const shift = Math.round(line.top + line.height / 2 - (menuTop + menu.height / 2));
-  if (shift !== previous) el.style.top = `${shift}px`;
+  const top = Math.round(line.top + line.height / 2 - (menuTop + menu.height / 2));
+  // 들여쓴 블록이어도 아이콘은 늘 맨 바깥 블록 자리에 둔다. 들여쓴 만큼 왼쪽으로 되돌린다.
+  const left = -Math.round(block.getBoundingClientRect().left - textLeft);
+  if (top !== previousTop) el.style.top = `${top}px`;
+  if (left !== previousLeft) el.style.left = `${left}px`;
 }
 
 /** 블록 첫 줄의 위치. 글자가 없으면 줄 높이로, 글이 없는 블록(이미지 등)은 위쪽 28px로 본다. */
