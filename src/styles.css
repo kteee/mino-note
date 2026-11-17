@@ -1843,6 +1843,13 @@ button {
   background: var(--hover);
 }
 
+/* BlockNote는 들여쓴 블록 왼쪽 20px에 세로 안내선을 긋는데, 그 자리가 왼쪽 +·끌기 아이콘과 겹쳐
+   아이콘 사이를 선이 가로지른다. 들여쓰기는 글머리로 충분히 보여서 선을 없앤다.
+   (BlockNote 규칙이 선택자가 길어 !important로 덮는다) */
+.bn-block-group .bn-block-group .bn-block-outer::before {
+  border-left: none !important;
+}
+
 /* 글자를 끌어 고르는 동안 본문 왼쪽 아이콘과 그 아이콘을 띄우는 바깥 칸은 마우스를 통과시킨다(DocEditor 참고).
    이 칸들은 문서 글자 바깥에 있어서, 그 위를 지나면 크롬이 선택 끝을 문서 맨 앞으로 잡는다. */
 .text-selecting .bn-side-menu,
