@@ -81,6 +81,8 @@ button {
   right: 0;
   bottom: 0;
   background: var(--bg);
+  /* 트리 쪽으로 옅은 그림자를 드리워, 문서가 트리 위에 얹힌 칸처럼 구분되게 한다. */
+  box-shadow: -10px 0 24px -14px rgba(43, 47, 54, 0.22);
   transition:
     transform var(--panel-motion),
     width var(--panel-motion);
