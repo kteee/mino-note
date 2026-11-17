@@ -1673,8 +1673,9 @@ button {
   gap: 4px;
 }
 
+/* » 아이콘 왼쪽 끝을 본문 왼쪽 + 아이콘 왼쪽 끝과 같은 세로줄에 맞춘다. */
 .doc-bar-left {
-  left: 14px;
+  left: 3px;
 }
 
 .doc-bar-right {
