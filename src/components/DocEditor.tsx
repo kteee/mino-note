@@ -10,7 +10,6 @@ import {
 import { filterSuggestionItems, type BlockNoteEditor, type PartialBlock } from "@blocknote/core";
 import { ko } from "@blocknote/core/locales";
 import {
-  BlockColorsItem,
   DragHandleMenu,
   FormattingToolbar,
   FormattingToolbarController,
@@ -180,7 +179,7 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
         }}
       >
         {/* '@'를 치면 같은 주제의 다른 항목을 골라 링크로 넣는다. */}
-        {/* 끌기 아이콘 메뉴는 색을 먼저, 삭제를 아래에 둔다. */}
+        {/* 끌기 아이콘 메뉴: 색은 빼고, 표 제목 행·열과 삭제만 둔다. */}
         <SideMenuController sideMenu={DocSideMenu} />
         {/* 글자를 고르면 뜨는 도구 막대. 맨 끝에 '키워드 등록'을 더한다. */}
         <FormattingToolbarController
@@ -231,12 +230,11 @@ function KeywordButton({ onAdd }: { onAdd: (text: string) => void }) {
   );
 }
 
-/** 끌기 아이콘을 눌렀을 때 나오는 메뉴. 기본은 삭제가 먼저라 색을 위로 올린다. */
+/** 끌기 아이콘을 눌렀을 때 나오는 메뉴. 색 바꾸기는 쓰지 않아서 뺐다. */
 function DocDragHandleMenu() {
   const dict = useDictionary();
   return (
     <DragHandleMenu>
-      <BlockColorsItem>{dict.drag_handle.colors_menuitem}</BlockColorsItem>
       {/* 표일 때만 보인다 */}
       <TableRowHeaderItem>{dict.drag_handle.header_row_menuitem}</TableRowHeaderItem>
       <TableColumnHeaderItem>{dict.drag_handle.header_column_menuitem}</TableColumnHeaderItem>
@@ -294,6 +292,12 @@ function alignToFirstLine(el: HTMLElement) {
 
 /** 블록 첫 줄의 위치. 글자가 없으면 줄 높이로, 글이 없는 블록(이미지 등)은 위쪽 28px로 본다. */
 function firstLine(block: HTMLElement): { top: number; height: number } {
+  // 표는 위에 손잡이 자리가 비어 있어서, 블록 위쪽 대신 첫 행 가운데에 맞춘다.
+  const row = block.querySelector<HTMLElement>("table tr");
+  if (row) {
+    const box = row.getBoundingClientRect();
+    return { top: box.top, height: box.height };
+  }
   const inline = block.querySelector<HTMLElement>(".bn-inline-content");
   if (inline) {
     const range = document.createRange();
