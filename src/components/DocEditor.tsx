@@ -173,12 +173,12 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
         {/* '@'를 치면 같은 주제의 다른 항목을 골라 링크로 넣는다. */}
         {/* 끌기 아이콘 메뉴는 색을 먼저, 삭제를 아래에 둔다. */}
         <SideMenuController sideMenu={DocSideMenu} />
-        {/* 글자를 고르면 뜨는 도구 막대. 맨 앞에 '키워드 등록'을 더한다. */}
+        {/* 글자를 고르면 뜨는 도구 막대. 맨 끝에 '키워드 등록'을 더한다. */}
         <FormattingToolbarController
           formattingToolbar={() => (
             <FormattingToolbar>
-              <KeywordButton key="keyword" onAdd={onAddKeyword} />
               {getFormattingToolbarItems()}
+              <KeywordButton key="keyword" onAdd={onAddKeyword} />
             </FormattingToolbar>
           )}
         />
