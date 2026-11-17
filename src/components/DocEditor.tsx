@@ -16,6 +16,8 @@ import {
   FormattingToolbarController,
   getFormattingToolbarItems,
   RemoveBlockItem,
+  TableColumnHeaderItem,
+  TableRowHeaderItem,
   SideMenu,
   SideMenuController,
   type SideMenuProps,
@@ -106,8 +108,15 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
     dictionary: {
       ...ko,
       placeholders: { ...ko.placeholders, default: "내용을 입력하거나 / 를 눌러 블록을 고르세요" },
+      drag_handle: {
+        ...ko.drag_handle,
+        header_row_menuitem: "제목 행 (가로)",
+        header_column_menuitem: "제목 열 (세로)",
+      },
     },
     uploadFile: readAsDataUrl,
+    // 표의 첫 행·첫 열을 제목 칸으로 켜고 끌 수 있게 한다. 끌기 아이콘 메뉴와 표 행·열 메뉴에 나온다.
+    tables: { headers: true },
   });
   const pending = useRef<unknown[] | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -228,6 +237,9 @@ function DocDragHandleMenu() {
   return (
     <DragHandleMenu>
       <BlockColorsItem>{dict.drag_handle.colors_menuitem}</BlockColorsItem>
+      {/* 표일 때만 보인다 */}
+      <TableRowHeaderItem>{dict.drag_handle.header_row_menuitem}</TableRowHeaderItem>
+      <TableColumnHeaderItem>{dict.drag_handle.header_column_menuitem}</TableColumnHeaderItem>
       <RemoveBlockItem>{dict.drag_handle.delete_menuitem}</RemoveBlockItem>
     </DragHandleMenu>
   );
