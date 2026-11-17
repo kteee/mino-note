@@ -1859,6 +1859,11 @@ button {
   width: calc(100% + var(--bn-table-handle-size));
 }
 
+/* 표 글자: 본문과 같은 16px이어도 칸이 촘촘하고 테두리에 둘러싸여 더 커 보여서, 한 단계 작게 둔다. */
+.bn-editor [data-content-type="table"] :is(td, th) {
+  font-size: 15px;
+}
+
 /* 제목 행·열로 켠 칸: 연회색 바탕. 사이드바 회색(#f5f6f8)보다 한 단계 짙어야 흰 바탕에서 눈에 띈다. */
 .bn-editor [data-content-type="table"] th {
   background: #eef0f3;
