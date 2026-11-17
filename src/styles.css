@@ -1857,9 +1857,9 @@ button {
   width: calc(100% + var(--bn-table-handle-size));
 }
 
-/* 제목 행·열로 켠 칸 */
+/* 제목 행·열로 켠 칸: 연회색 바탕. 사이드바 회색(#f5f6f8)보다 한 단계 짙어야 흰 바탕에서 눈에 띈다. */
 .bn-editor [data-content-type="table"] th {
-  background: var(--bg-soft);
+  background: #eef0f3;
   font-weight: 600;
   text-align: left;
 }
