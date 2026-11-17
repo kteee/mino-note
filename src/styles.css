@@ -1042,12 +1042,13 @@ button {
   background: var(--branch);
 }
 
-/* 세 단계부터는 앞에 아무것도 붙이지 않는다. 자리는 남겨 두어 들여쓰기가 맞는다.
-   하위가 있는 항목은 접는 버튼이라, 마우스를 올리면 짧은 선으로 나타난다. */
+/* 세 단계부터는 앞에 아무것도 붙이지 않고, 그 자리만큼 글자를 왼쪽으로 당긴다.
+   하위가 있는 항목은 접는 버튼이라, 마우스를 올리면 글자 왼쪽 들여쓰기 칸에 짧은 선으로 나타난다.
+   (왼쪽 -12px, 폭 7px, 오른쪽 -3px, 간격 8px → 글자는 원래 글머리 자리에서 시작) */
 .outline-row.outline-deep .outline-bullet {
   width: 7px;
   height: 2px;
-  margin: 9px 0 0 1.5px;
+  margin: 9px -3px 0 -12px;
   border-radius: 1px;
   background: transparent;
 }
