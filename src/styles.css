@@ -1042,12 +1042,18 @@ button {
   background: var(--branch);
 }
 
-/* 세 단계부터는 짧은 선. 네모 → 점 → 선으로 단계가 구분되고 깊은 줄이 가벼워 보인다. */
+/* 세 단계부터는 앞에 아무것도 붙이지 않는다. 자리는 남겨 두어 들여쓰기가 맞는다.
+   하위가 있는 항목은 접는 버튼이라, 마우스를 올리면 짧은 선으로 나타난다. */
 .outline-row.outline-deep .outline-bullet {
   width: 7px;
   height: 2px;
   margin: 9px 0 0 1.5px;
   border-radius: 1px;
+  background: transparent;
+}
+
+.outline-row.outline-deep:hover button.outline-bullet {
+  background: color-mix(in srgb, var(--branch, var(--line-strong)) 55%, var(--bg));
 }
 
 .outline-row .node-input {
