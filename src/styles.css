@@ -1087,7 +1087,7 @@ button {
   overflow-y: auto;
 }
 
-/* 양옆 여백(제목·본문의 68px, 왼쪽 아이콘이 위쪽 » 버튼과 같은 14px 줄에 오게)은 고정하고, 글 폭은 문서 칸에 맞춰 늘어난다.
+/* 양옆 여백(제목·본문의 74px, 왼쪽 아이콘이 위쪽 » 버튼과 같은 14px 줄에 오게)은 고정하고, 글 폭은 문서 칸에 맞춰 늘어난다.
    위 60px(위쪽 아이콘 줄과 20px 띄움) + '속성 보기' 줄 30px 아래에 제목이 온다. */
 .doc-column {
   padding: 60px 0 160px;
@@ -1096,7 +1096,7 @@ button {
 .doc-title {
   display: block;
   width: 100%;
-  padding: 0 68px;
+  padding: 0 74px;
   margin-bottom: 30px;
   border: none;
   outline: none;
@@ -1137,7 +1137,7 @@ button {
   font-family: var(--font);
   font-size: 16px;
   /* 제목·속성과 같은 양옆 여백. 왼쪽 +·끌기 아이콘이 글자와 띄워질 자리도 된다. */
-  padding-inline: 68px;
+  padding-inline: 74px;
 }
 
 /* 본문 */
@@ -1331,7 +1331,7 @@ button {
 
 /* 문서 아래 하위 항목 목록 */
 .doc-children {
-  margin: 40px 68px 0;
+  margin: 40px 74px 0;
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
@@ -1557,7 +1557,7 @@ button {
 
 /* 문서 속성 */
 .doc-props {
-  padding: 0 68px;
+  padding: 0 74px;
 }
 
 /* '속성 보기' 아래, 본문 위 */
@@ -1753,12 +1753,12 @@ button {
 /* 제목 위 '속성 보기' 줄. 글자 크기만큼 자리를 늘 비워 두어, 나타나도 제목이 움직이지 않는다. */
 .doc-props-bar {
   height: 30px;
-  padding: 0 68px;
+  padding: 0 74px;
 }
 
 /* 키워드 칸. 속성 칸과 같은 여백 */
 .doc-keywords {
-  padding: 0 68px;
+  padding: 0 74px;
   margin: 0 0 20px;
 }
 
