@@ -246,6 +246,7 @@ export function App() {
             onRemove={remove}
             onOpenDoc={openDoc}
             groupName={workspace.groups.find((g) => g.id === topic.groupId)?.name}
+            hidden={wide}
           />
         </div>
         <div className="divider" onPointerDown={startResize} />

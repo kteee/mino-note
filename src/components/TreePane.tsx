@@ -37,6 +37,8 @@ interface Props {
   onOpenDoc: () => void;
   /** 주제가 속한 사이드바 그룹 이름. 그룹 밖이면 없다. */
   groupName?: string;
+  /** 문서를 넓게 보느라 트리 칸이 접혀 있는지 */
+  hidden: boolean;
 }
 
 interface View {
@@ -68,6 +70,17 @@ const MENU_WIDTH = 150;
 const MENU_HEIGHT = 150;
 const MENU_MARGIN = 8;
 const MIN_SCALE = 0.3;
+
+/**
+ * 트리 칸이 애니메이션을 마친 뒤의 폭. 트리 칸을 감싼 왼쪽 칸은 폭을 화면 대비 %로 정해 둔다.
+ * 계산할 수 없으면 null.
+ */
+function targetWidth(viewport: HTMLElement): number | null {
+  const host = viewport.closest<HTMLElement>(".app-left");
+  const percent = parseFloat(host?.style.width ?? "");
+  if (!host?.parentElement || Number.isNaN(percent)) return null;
+  return (host.parentElement.clientWidth * percent) / 100;
+}
 const MAX_SCALE = 1.6;
 const DRAG_THRESHOLD = 5;
 const RESIZE_THRESHOLD = 2;
@@ -98,6 +111,7 @@ export function TreePane({
   onRemove,
   onOpenDoc,
   groupName,
+  hidden,
 }: Props) {
   const paneRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -156,6 +170,23 @@ export function TreePane({
     setView({ x: (viewport.clientWidth - rootWidth) / 2, y: viewport.clientHeight / 2, scale: 1 });
   }, [topic.id, outline]);
 
+  /*
+   * 문서를 넓게 보는 동안 트리 칸은 폭이 0이라, 위에서 잡은 가운데도 폭 0 기준이다.
+   * '트리 만들기'처럼 숨어 있던 트리 칸이 다시 나올 때는, 펼쳐진 뒤의 폭을 미리 계산해 루트를 그 가운데에 둔다.
+   * (트리 칸은 폭이 애니메이션으로 늘어나므로 지금 폭이 아니라 목표 폭을 쓴다.)
+   */
+  const wasHidden = useRef(hidden);
+  useLayoutEffect(() => {
+    const revealed = wasHidden.current && !hidden;
+    wasHidden.current = hidden;
+    const viewport = viewportRef.current;
+    if (!revealed || !viewport || outline) return;
+    const width = targetWidth(viewport);
+    if (width === null) return;
+    const rootWidth = canvasRef.current?.offsetWidth ?? 0;
+    setView({ x: (width - rootWidth) / 2, y: viewport.clientHeight / 2, scale: 1 });
+  }, [hidden, outline]);
+
   // 웹 글꼴이 늦게 도착하면 글자 폭이 바뀌므로 항목 폭을 다시 맞춘다.
   const [fontsLoaded, setFontsLoaded] = useState(0);
   useEffect(() => {
@@ -190,7 +221,8 @@ export function TreePane({
     }
     const viewport = viewportRef.current;
     const el = canvasRef.current?.querySelector(`[data-id="${topic.selectedId}"]`);
-    if (!viewport || !el) return;
+    // 트리 칸이 접혀 있거나 막 펼쳐지기 시작해 폭이 거의 없으면, 따라갈 화면이 없으니 건드리지 않는다.
+    if (!viewport || !el || hidden || viewport.clientWidth < 1) return;
     const v = viewport.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     const margin = 32;
@@ -201,7 +233,7 @@ export function TreePane({
     if (r.top < v.top + margin) dy = v.top + margin - r.top;
     else if (r.bottom > v.bottom - margin) dy = v.bottom - margin - r.bottom;
     if (dx || dy) setView((p) => ({ ...p, x: p.x + dx, y: p.y + dy }));
-  }, [topic.selectedId, topic.nodes, editingId, outline]);
+  }, [topic.selectedId, topic.nodes, editingId, outline, hidden]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
