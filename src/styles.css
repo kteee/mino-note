@@ -1254,11 +1254,12 @@ button {
 }
 
 /* 블록 왼쪽의 + 와 드래그 손잡이 */
-/* 글자와 넉넉히 띄우려고 왼쪽으로 12px 옮긴다. transform으로 옮기면 누르는 순간 편집기의 눌림 규칙
-   (transform: none)이 덮어써서 아이콘이 들썩이므로 상대 위치로 옮긴다. 세로 위치는 DocSideMenu가 맞춘다. */
+/* + 아이콘 왼쪽 끝을 문서 위 » 아이콘 왼쪽 끝과 같은 세로줄에 맞춘다(편집기 자리에서 1px 왼쪽).
+   transform으로 옮기면 누르는 순간 편집기의 눌림 규칙(transform: none)이 덮어써서 아이콘이 들썩이므로
+   상대 위치로 옮긴다. 세로 위치는 DocSideMenu가 맞춘다. */
 .bn-side-menu .mantine-UnstyledButton-root {
   position: relative;
-  left: -12px;
+  left: -1px;
   border-radius: 6px;
 }
 
