@@ -64,7 +64,7 @@ export function DocBar(props: Props) {
             onClick={props.onGrow}
             title="하위 항목을 만들어 트리로 정리해요"
           >
-            트리로 펼치기
+            트리 만들기
           </button>
         )}
         {props.remove && <MoreMenu remove={props.remove} />}
