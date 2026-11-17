@@ -9,7 +9,10 @@ import {
 } from "react";
 import { filterSuggestionItems, type BlockNoteEditor, type PartialBlock } from "@blocknote/core";
 import { ko } from "@blocknote/core/locales";
+import { SideMenuExtension } from "@blocknote/core/extensions";
 import {
+  BlockColorsItem,
+  blockTypeSelectItems,
   DragHandleMenu,
   FormattingToolbar,
   FormattingToolbarController,
@@ -27,6 +30,8 @@ import {
   useComponentsContext,
   useCreateBlockNote,
   useDictionary,
+  useExtensionState,
+  usePortalElement,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/mantine";
 import { loadDoc, saveDoc } from "../data/db";
@@ -232,16 +237,66 @@ function KeywordButton({ onAdd }: { onAdd: (text: string) => void }) {
   );
 }
 
-/** 끌기 아이콘을 눌렀을 때 나오는 메뉴. 색 바꾸기는 쓰지 않아서 뺐다. */
+/** 끌기 아이콘을 눌렀을 때 나오는 메뉴: 전환, 색, (표면) 제목 행·열, 삭제 */
 function DocDragHandleMenu() {
   const dict = useDictionary();
   return (
     <DragHandleMenu>
+      <TurnIntoItem>전환</TurnIntoItem>
+      <BlockColorsItem>{dict.drag_handle.colors_menuitem}</BlockColorsItem>
       {/* 표일 때만 보인다 */}
       <TableRowHeaderItem>{dict.drag_handle.header_row_menuitem}</TableRowHeaderItem>
       <TableColumnHeaderItem>{dict.drag_handle.header_column_menuitem}</TableColumnHeaderItem>
       <RemoveBlockItem>{dict.drag_handle.delete_menuitem}</RemoveBlockItem>
     </DragHandleMenu>
+  );
+}
+
+/**
+ * '전환' 하위 메뉴. 노션처럼 이 블록을 본문·제목·목록·인용 등 다른 글 블록으로 바꾼다.
+ * 고를 수 있는 종류는 글자를 고르면 뜨는 도구 막대의 블록 종류 목록과 같다.
+ * 글이 들어가지 않는 블록(표·이미지 등)에서는 보이지 않는다.
+ */
+function TurnIntoItem({ children }: { children: string }) {
+  const Components = useComponentsContext()!;
+  const editor = useBlockNoteEditor();
+  const portalElement = usePortalElement();
+  const block = useExtensionState(SideMenuExtension, { editor, selector: (s) => s?.block });
+  const schema = editor.schema.blockSchema as Record<string, { content?: string } | undefined>;
+  if (!block || schema[block.type]?.content !== "inline") return null;
+
+  const items = blockTypeSelectItems(editor);
+  return (
+    <Components.Generic.Menu.Root position="right" sub portalElement={portalElement}>
+      <Components.Generic.Menu.Trigger sub>
+        <Components.Generic.Menu.Item className="bn-menu-item" subTrigger>
+          {children}
+        </Components.Generic.Menu.Item>
+      </Components.Generic.Menu.Trigger>
+      <Components.Generic.Menu.Dropdown sub className="bn-menu-dropdown bn-turn-into-dropdown">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const current =
+            block.type === item.type &&
+            Object.entries(item.props ?? {}).every(
+              ([key, value]) => (block.props as Record<string, unknown>)[key] === value,
+            );
+          return (
+            <Components.Generic.Menu.Item
+              key={item.name}
+              className="bn-menu-item"
+              icon={<Icon size={16} />}
+              checked={current}
+              onClick={() =>
+                editor.updateBlock(block, { type: item.type, props: item.props } as never)
+              }
+            >
+              {item.name}
+            </Components.Generic.Menu.Item>
+          );
+        })}
+      </Components.Generic.Menu.Dropdown>
+    </Components.Generic.Menu.Root>
   );
 }
 
