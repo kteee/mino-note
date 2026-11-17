@@ -152,7 +152,9 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
   }, [nodeId, onError, onSaved]);
 
   const startTextSelect = (e: ReactMouseEvent) => {
-    if (e.button !== 0 || (e.target as Element).closest(".bn-side-menu")) return;
+    // 본문 글자 칸에서 누를 때만. 끌기 아이콘 메뉴·도구 막대도 편집기 칸 안에 그려지는데,
+    // 거기서 누를 때 켜면 메뉴를 감싼 칸이 마우스를 통과시켜 메뉴 항목 클릭이 사라진다.
+    if (e.button !== 0 || !(e.target as Element).closest(".bn-editor")) return;
     document.body.classList.add("text-selecting");
     const done = () => {
       document.body.classList.remove("text-selecting");
