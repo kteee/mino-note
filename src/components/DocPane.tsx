@@ -58,16 +58,8 @@ export function DocPane({
   return (
     <div className="doc-pane">
       <div className="doc-column">
-        {/* 제목 바로 아래에 '속성 보기'·'키워드 보기'를 두고, 제목 근처에 마우스를 올릴 때만 보인다. */}
+        {/* 노션처럼 제목 위에 '속성 보기'를 두고, 제목 근처에 마우스를 올릴 때만 보인다. */}
         <div className="doc-head">
-          <DocTitle
-            key={`title:${node.id}`}
-            value={node.title}
-            onChange={(title) => actions.renameLive(node.id, title)}
-            onEnter={() => handle.current?.focus()}
-            startEditing={editTitleId === node.id}
-            onEditStarted={onTitleEditStarted}
-          />
           <div className="doc-props-bar">
             {!READ_ONLY && (
               <>
@@ -86,6 +78,14 @@ export function DocPane({
               </>
             )}
           </div>
+          <DocTitle
+            key={`title:${node.id}`}
+            value={node.title}
+            onChange={(title) => actions.renameLive(node.id, title)}
+            onEnter={() => handle.current?.focus()}
+            startEditing={editTitleId === node.id}
+            onEditStarted={onTitleEditStarted}
+          />
         </div>
         <DocProperties
           key={`props:${node.id}`}
