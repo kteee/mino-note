@@ -119,6 +119,11 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
         header_row_menuitem: "제목 행 (가로)",
         header_column_menuitem: "제목 열 (세로)",
       },
+      // 색깔 메뉴의 첫 칸. 번역이 '자동'이라 헷갈려서 '기본'(텍스트는 검정, 배경은 없음)으로 부른다.
+      color_picker: {
+        ...ko.color_picker,
+        colors: { ...ko.color_picker.colors, default: "기본" },
+      },
     },
     uploadFile: readAsDataUrl,
     // 표의 첫 행·첫 열을 제목 칸으로 켜고 끌 수 있게 한다. 끌기 아이콘 메뉴와 표 행·열 메뉴에 나온다.
