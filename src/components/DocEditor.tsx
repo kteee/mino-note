@@ -40,6 +40,7 @@ import { docSchema, NodeLinkContext } from "./NodeLink";
 import { capHeadingLevels } from "../model/docBlocks";
 import { MATH_TEMPLATES, toLatex } from "../model/mathInput";
 import { openNextInsertedMath } from "./InlineMath";
+import { DocToc } from "./DocToc";
 
 const SAVE_DELAY = 400;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -229,6 +230,7 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
           getItems={async (query) => mathMenuItems(editor, query)}
         />
       </BlockNoteView>
+      <DocToc editor={editor} />
     </div>
   );
 }

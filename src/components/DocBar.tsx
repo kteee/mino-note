@@ -125,7 +125,7 @@ function MoreMenu({
               onPrint();
             }}
           >
-            인쇄 · PDF로 저장
+            인쇄하기
           </button>
           <button
             role="menuitem"
