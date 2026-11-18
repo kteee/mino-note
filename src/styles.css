@@ -1343,6 +1343,29 @@ button {
   box-shadow: 0 0 0 1px var(--line), 0 8px 22px rgba(43, 47, 54, 0.14);
 }
 
+/* 고치기 칸 위 자주 쓰는 수식 버튼 */
+.math-editor-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.math-editor-buttons button {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--bg-soft);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.math-editor-buttons button:hover {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
 .math-editor input {
   width: 100%;
   height: 32px;
@@ -1359,8 +1382,9 @@ button {
 }
 
 .math-editor-preview {
-  padding: 10px 4px 2px;
+  padding: 10px 4px 6px;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .math-editor-hint {

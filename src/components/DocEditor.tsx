@@ -38,6 +38,8 @@ import { loadDoc, saveDoc } from "../data/db";
 import { READ_ONLY } from "../config";
 import { docSchema, NodeLinkContext } from "./NodeLink";
 import { capHeadingLevels } from "../model/docBlocks";
+import { MATH_TEMPLATES, toLatex } from "../model/mathInput";
+import { openNextInsertedMath } from "./InlineMath";
 
 const SAVE_DELAY = 400;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -216,20 +218,10 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
             )
           }
         />
-        {/* '$' 다음에 LaTeX를 치고 Enter로 문장 안 수식을 넣는다. 예: $\frac{b}{a} */}
+        {/* '$' 수식 메뉴. 계산기처럼 쳐서(예: $b/a) Enter로 넣거나, 자주 쓰는 수식을 고른다. */}
         <SuggestionMenuController
           triggerCharacter="$"
-          getItems={async (query) => [
-            {
-              title: query.trim() ? "수식 넣기" : "수식 넣기 (LaTeX)",
-              subtext: query.trim() || "예: \\frac{b}{a}, a^2, \\sqrt{x}",
-              onItemClick: () =>
-                editor.insertInlineContent([
-                  { type: "math", props: { latex: query.trim() } },
-                  " ",
-                ]),
-            },
-          ]}
+          getItems={async (query) => mathMenuItems(editor, query)}
         />
       </BlockNoteView>
     </div>
@@ -382,6 +374,41 @@ function firstLine(block: HTMLElement): { top: number; height: number } {
   }
   const box = block.getBoundingClientRect();
   return { top: box.top, height: Math.min(28, box.height) };
+}
+
+/**
+ * '$' 수식 메뉴 항목.
+ * - 뭔가 쳤으면 맨 위에 '수식 넣기': 계산기식 표기(b/a, x^2 …)를 LaTeX로 바꿔 넣는다.
+ * - 아래에 자주 쓰는 수식(분수·제곱·루트…). 친 글자로 이름을 찾고, 고르면 넣고 바로 고치는 칸이 열린다.
+ */
+function mathMenuItems(
+  editor: BlockNoteEditor<any, any, any>,
+  query: string,
+): DefaultReactSuggestionItem[] {
+  const insert = (latex: string, openEditor: boolean) => {
+    if (openEditor) openNextInsertedMath();
+    editor.insertInlineContent([{ type: "math", props: { latex } }, " "]);
+  };
+  const templates = filterSuggestionItems(
+    MATH_TEMPLATES.map((t) => ({
+      title: t.name,
+      subtext: t.label,
+      aliases: t.aliases,
+      group: "자주 쓰는 수식",
+      onItemClick: () => insert(t.latex, true),
+    })),
+    query,
+  );
+  const typed = toLatex(query);
+  if (!typed) return templates;
+  const direct: DefaultReactSuggestionItem = {
+    title: "수식 넣기",
+    subtext: typed,
+    group: "입력한 수식",
+    onItemClick: () => insert(typed, false),
+  };
+  // '$분수'처럼 수식 이름을 쳤으면 그 수식을 먼저 보여 준다.
+  return templates.length ? [...templates, direct] : [direct];
 }
 
 type SlashItem = DefaultReactSuggestionItem & { key?: string };
