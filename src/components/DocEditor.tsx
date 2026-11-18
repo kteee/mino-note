@@ -149,7 +149,7 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
       pending.current = null;
       saveDoc(nodeId, blocks)
         .then(() => onSaved(nodeId))
-        .catch(() => onError("문서를 저장하지 못했어요. 저장 공간을 확인해 주세요."));
+        .catch(() => onError("문서를 파일에 저장하지 못했어요. 트리로그 서버가 켜져 있는지 확인해 주세요. (브라우저에는 저장돼 있어서, 서버를 켜고 새로고침하면 파일에도 저장돼요)"));
     };
     const onHide = () => {
       if (document.visibilityState === "hidden") flush();

@@ -108,7 +108,7 @@ export function App() {
   const closeDoc = useCallback(() => setDocOpen(false), []);
   const showError = useCallback((message: string) => setToast({ message }), []);
   const onSaveError = useCallback(
-    () => setToast({ message: "저장하지 못했어요. 저장 공간을 확인해 주세요." }),
+    () => setToast({ message: "파일에 저장하지 못했어요. 트리로그 서버가 켜져 있는지 확인해 주세요. (브라우저에는 저장돼 있어서, 서버를 켜고 새로고침하면 파일에도 저장돼요)" }),
     [],
   );
   const { workspace, topic, actions, loadFailed } = useWorkspace(onSaveError);
