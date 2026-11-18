@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { outlineOrder, type Topic } from "../model/tree";
 import { NodeLinkContext } from "./NodeLink";
 import { DocProperties } from "./Status";
@@ -19,6 +19,8 @@ interface Props {
   /** 키워드 칸을 펼칠지. 속성 칸처럼 모든 문서에 똑같이 적용된다. */
   keywordsOpen: boolean;
   onKeywordsOpen: (open: boolean) => void;
+  /** 바깥(⋯ 메뉴의 HTML로 저장)에서도 편집기를 쓸 수 있게 받는다. */
+  handle: EditorHandle;
   editTitleId?: string | null;
   onTitleEditStarted?: () => void;
 }
@@ -31,10 +33,10 @@ export function DocPane({
   onToggleProps,
   keywordsOpen,
   onKeywordsOpen,
+  handle,
   editTitleId,
   onTitleEditStarted,
 }: Props) {
-  const handle: EditorHandle = useRef(null);
   const node = topic.nodes[topic.selectedId];
 
   const links = useMemo(

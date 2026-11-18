@@ -11,6 +11,9 @@ interface Props {
   onClose: () => void;
   /** ⋯ 메뉴의 삭제. 이름은 '삭제' 또는 '주제 삭제' */
   remove?: { label: string; run: () => void };
+  /** ⋯ 메뉴의 인쇄(PDF로 저장)와 HTML로 저장 */
+  onPrint: () => void;
+  onSaveHtml: () => void;
 }
 
 /**
@@ -67,13 +70,21 @@ export function DocBar(props: Props) {
             트리 만들기
           </button>
         )}
-        {props.remove && <MoreMenu remove={props.remove} />}
+        <MoreMenu remove={props.remove} onPrint={props.onPrint} onSaveHtml={props.onSaveHtml} />
       </div>
     </>
   );
 }
 
-function MoreMenu({ remove }: { remove: { label: string; run: () => void } }) {
+function MoreMenu({
+  remove,
+  onPrint,
+  onSaveHtml,
+}: {
+  remove?: { label: string; run: () => void };
+  onPrint: () => void;
+  onSaveHtml: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -109,14 +120,37 @@ function MoreMenu({ remove }: { remove: { label: string; run: () => void } }) {
         <div className="doc-more-menu" role="menu">
           <button
             role="menuitem"
-            className="danger"
             onClick={() => {
               setOpen(false);
-              remove.run();
+              onPrint();
             }}
           >
-            {remove.label}
+            인쇄 · PDF로 저장
           </button>
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onSaveHtml();
+            }}
+          >
+            HTML로 저장
+          </button>
+          {remove && (
+            <>
+              <div className="doc-more-line" />
+              <button
+                role="menuitem"
+                className="danger"
+                onClick={() => {
+                  setOpen(false);
+                  remove.run();
+                }}
+              >
+                {remove.label}
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>

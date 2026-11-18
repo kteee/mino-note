@@ -11,6 +11,8 @@ import { READ_ONLY } from "./config";
 import { AllDocs } from "./components/AllDocs";
 import { DocBar } from "./components/DocBar";
 import { DocPane } from "./components/DocPane";
+import type { EditorHandle } from "./components/DocEditor";
+import { printDoc, saveDocHtml } from "./components/exportDoc";
 import { Sidebar } from "./components/Sidebar";
 import { TreePane } from "./components/TreePane";
 import { SidebarIcon } from "./components/SidebarIcon";
@@ -82,6 +84,7 @@ export function App() {
   const [propsOpen, setPropsOpen] = useSharedToggle(PROPS_KEY);
   const [keywordsOpen, setKeywordsOpen] = useSharedToggle(KEYWORDS_KEY);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const editorRef: EditorHandle = useRef(null);
 
   const openAllDocs = useCallback(() => {
     setAllDocs(true);
@@ -257,6 +260,14 @@ export function App() {
             onToggleWide={() => actions.setDocWide(!wide)}
             onGrow={growTree}
             onClose={closeDoc}
+            onPrint={() => printDoc(node.title)}
+            onSaveHtml={() => {
+              const editor = editorRef.current;
+              if (!editor) return;
+              saveDocHtml(editor, node.title, (id) => topic.nodes[id]?.title ?? null).catch(() =>
+                showError("HTML로 저장하지 못했어요"),
+              );
+            }}
             remove={
               READ_ONLY
                 ? undefined
@@ -273,6 +284,7 @@ export function App() {
             onToggleProps={() => setPropsOpen(!propsOpen)}
             keywordsOpen={keywordsOpen}
             onKeywordsOpen={setKeywordsOpen}
+            handle={editorRef}
             editTitleId={titleEditId}
             onTitleEditStarted={clearTitleEdit}
           />

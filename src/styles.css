@@ -2036,3 +2036,69 @@ button {
 .sidebar-foot .sidebar-backup-off:hover {
   color: var(--danger);
 }
+
+.doc-more-menu .doc-more-line {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+/* 인쇄(PDF로 저장): 문서 제목과 본문만, 종이 폭에 맞춰 싣는다.
+   화면에선 칸마다 따로 스크롤되므로, 인쇄할 땐 높이 제한과 스크롤을 풀어야 문서 전체가 나온다. */
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+  html,
+  body,
+  #root,
+  .app,
+  .app-body,
+  .app-right,
+  .doc-pane {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .app,
+  .app-body {
+    display: block;
+  }
+  .app-right {
+    position: static;
+    width: auto !important;
+    box-shadow: none;
+    transform: none;
+  }
+  .sidebar,
+  .sidebar-open,
+  .app-left,
+  .divider,
+  .doc-bar,
+  .doc-props-bar,
+  .doc-props,
+  .doc-keywords,
+  .doc-children,
+  .bn-side-menu,
+  .bn-formatting-toolbar,
+  .toast {
+    display: none !important;
+  }
+  .doc-column {
+    padding: 0;
+  }
+  .doc-title,
+  .bn-editor {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  /* 배경색·제목 칸 회색이 종이에도 나오게 */
+  .doc-column {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .bn-editor table,
+  .bn-editor blockquote,
+  .bn-editor pre {
+    break-inside: avoid;
+  }
+}
