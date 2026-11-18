@@ -1184,8 +1184,8 @@ button {
 }
 
 /* 인용 */
-/* 인용: 배경 없이 왼쪽 줄만. 줄 색은 기본 회색이고, 블록 메뉴의 '글자 색'으로 바꾼다.
-   글자는 늘 본문 색, 배경은 늘 흰색이라 글자 색·배경 색 설정이 글자와 배경에는 칠해지지 않는다. */
+/* 인용: 기본은 배경 없이 왼쪽 줄만. 줄 색은 기본 회색이고, 블록 메뉴 색깔의 '텍스트' 색으로 바꾼다.
+   글자는 늘 본문 색. 배경 색을 고르면 블록 전체(바깥 칸)에 칠해진다. */
 .bn-editor .bn-block-content[data-content-type="quote"] {
   color: var(--text);
   background-color: transparent;
@@ -1197,6 +1197,20 @@ button {
   padding: 0 0 0 14px;
   border-left: 3px solid #c9ccd2;
   color: var(--text);
+}
+
+/* 배경 색을 고른 인용: 배경은 블록 칸 전체에 칠해지므로, 막대도 칸 위아래 끝까지 닿게
+   바깥 여백을 막대 안쪽 여백으로 옮긴다(칸 높이는 그대로). */
+.bn-editor .bn-block:not([data-background-color="default"])[data-background-color]
+  > .bn-block-content[data-content-type="quote"] {
+  padding: 0;
+}
+
+.bn-editor .bn-block:not([data-background-color="default"])[data-background-color]
+  > .bn-block-content[data-content-type="quote"]
+  blockquote {
+  margin: 0;
+  padding: 11px 14px;
 }
 
 .bn-editor .bn-block-content[data-content-type="quote"][data-text-color="gray"] blockquote {
