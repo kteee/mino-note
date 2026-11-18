@@ -7,6 +7,7 @@ import {
 } from "@blocknote/core";
 import { HEADING_LEVELS } from "../model/docBlocks";
 import { createReactInlineContentSpec } from "@blocknote/react";
+import { InlineMath } from "./InlineMath";
 
 /** 문서 안 링크가 가리키는 항목을 찾고 여는 방법. 문서 칸이 채워 준다. */
 export interface NodeLinkTarget {
@@ -62,5 +63,5 @@ const NodeLink = createReactInlineContentSpec(
 export const docSchema = BlockNoteSchema.create({
   // 제목은 1~4단계만 쓴다. 5·6은 본문보다 작아서 뺐다.
   blockSpecs: { ...defaultBlockSpecs, heading: createHeadingBlockSpec({ levels: HEADING_LEVELS }) },
-  inlineContentSpecs: { ...defaultInlineContentSpecs, nodeLink: NodeLink },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, nodeLink: NodeLink, math: InlineMath },
 });

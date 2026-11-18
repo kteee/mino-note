@@ -21,6 +21,19 @@ describe("문서 글자 뽑기", () => {
     expect(docText(blocks)).toBe("Scoped는 공식 문서 요청마다 하나 셀");
   });
 
+  it("문장 안 수식은 원문(LaTeX)으로 넣는다", () => {
+    const blocks = [
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "처리량은", styles: {} },
+          { type: "math", props: { latex: "\\frac{b}{a}" } },
+        ],
+      },
+    ];
+    expect(docText(blocks)).toBe("처리량은 \\frac{b}{a}");
+  });
+
   it("비어 있거나 이상한 값이면 빈 글자다", () => {
     expect(docText(undefined)).toBe("");
     expect(docText([{ type: "paragraph", content: [] }])).toBe("");

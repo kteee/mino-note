@@ -216,6 +216,21 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
             )
           }
         />
+        {/* '$' 다음에 LaTeX를 치고 Enter로 문장 안 수식을 넣는다. 예: $\frac{b}{a} */}
+        <SuggestionMenuController
+          triggerCharacter="$"
+          getItems={async (query) => [
+            {
+              title: query.trim() ? "수식 넣기" : "수식 넣기 (LaTeX)",
+              subtext: query.trim() || "예: \\frac{b}{a}, a^2, \\sqrt{x}",
+              onItemClick: () =>
+                editor.insertInlineContent([
+                  { type: "math", props: { latex: query.trim() } },
+                  " ",
+                ]),
+            },
+          ]}
+        />
       </BlockNoteView>
     </div>
   );

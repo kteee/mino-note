@@ -18,6 +18,7 @@
     "@mantine/core": "^9.7.5",
     "@mantine/hooks": "^9.7.5",
     "idb-keyval": "^6.3.0",
+    "katex": "^0.16.47",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

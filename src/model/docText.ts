@@ -1,7 +1,7 @@
 /**
  * 편집기 문서(블록 목록)에서 검색에 쓸 글자만 뽑는다.
  * 표, 목록, 링크처럼 구조가 달라도 글자는 모두 "text" 칸에 들어 있어서
- * 그 칸만 모아 한 줄로 이어 붙인다.
+ * 그 칸만 모아 한 줄로 이어 붙인다. 문장 안 수식은 원문(LaTeX)을 넣는다.
  */
 export function docText(blocks: unknown): string {
   const parts: string[] = [];
@@ -11,6 +11,11 @@ export function docText(blocks: unknown): string {
       return;
     }
     if (!value || typeof value !== "object") return;
+    const math = value as { type?: unknown; props?: { latex?: unknown } };
+    if (math.type === "math" && typeof math.props?.latex === "string") {
+      parts.push(math.props.latex);
+      return;
+    }
     for (const [key, child] of Object.entries(value)) {
       if (key === "text" && typeof child === "string") parts.push(child);
       else if (typeof child === "object") walk(child);
