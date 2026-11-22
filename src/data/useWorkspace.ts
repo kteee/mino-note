@@ -3,8 +3,10 @@ import * as tree from "../model/tree";
 import type { Place, Side, Topic, TopicView } from "../model/tree";
 import * as groups from "../model/workspace";
 import { READ_ONLY } from "../config";
+import { CLOUD } from "./firebase";
 import {
   createBackup,
+  hasRemoteChanges,
   isBackup,
   loadPublished,
   loadWorkspace,
@@ -96,7 +98,11 @@ export function useWorkspace(onSaveError: () => void) {
       else await saveWorkspace(initial);
       // 저장 공간이 부족해질 때 브라우저가 노트를 지우지 못하게 요청한다.
       navigator.storage?.persist?.();
-    })().catch(() => onError.current());
+    })().catch((e) => {
+      console.error(e);
+      if (CLOUD) setLoadFailed(true);
+      else onError.current();
+    });
     return () => {
       cancelled = true;
     };
@@ -112,6 +118,23 @@ export function useWorkspace(onSaveError: () => void) {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", flush);
     };
+  }, [flush]);
+
+  // 다른 기기에서 고친 뒤 이 창으로 돌아오면, 예전 트리로 덮어쓰지 않게 새로 불러온다.
+  useEffect(() => {
+    if (!CLOUD) return;
+    const onShow = () => {
+      if (document.visibilityState !== "visible" || !current.current) return;
+      hasRemoteChanges()
+        .then((changed) => {
+          if (!changed) return;
+          flush();
+          window.location.reload();
+        })
+        .catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
   }, [flush]);
 
   const actions = useMemo(() => {
@@ -295,6 +318,8 @@ export function useWorkspace(onSaveError: () => void) {
         const activeGone = !topics.some((t) => t.id === w.activeId);
         commit({ ...w, topics, activeId: d.wasActive || activeGone ? topic.id : w.activeId });
       },
+      /** 미뤄 둔 트리 저장을 지금 한다. */
+      flush,
       exportBackup: async () => {
         flush();
         const backup = await createBackup(current.current!);

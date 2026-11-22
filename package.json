@@ -9,7 +9,9 @@
     "build": "tsc --noEmit && vitest run && vite build",
     "build:public": "tsc --noEmit && vitest run && vite build --mode public",
     "preview": "vite preview",
-    "notes": "node scripts/publish-notes.mjs"
+    "notes": "node scripts/publish-notes.mjs",
+    "deploy": "npm run build && npx -y firebase-tools@15.37.0 deploy",
+    "firebase": "npx -y firebase-tools@15.37.0"
   },
   "dependencies": {
     "@blocknote/core": "^0.57.0",
@@ -17,6 +19,7 @@
     "@blocknote/react": "^0.57.0",
     "@mantine/core": "^9.7.5",
     "@mantine/hooks": "^9.7.5",
+    "firebase": "^13.4.0",
     "idb-keyval": "^6.3.0",
     "katex": "^0.16.47",
     "react": "^19.3.1",
@@ -26,6 +29,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
+    "fake-indexeddb": "^6.2.8",
     "typescript": "^7.0.2",
     "vite": "^8.3.6",
     "vitest": "^5.1.0"

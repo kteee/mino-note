@@ -3,6 +3,7 @@ import type { Topic } from "../model/tree";
 import type { Group } from "../model/workspace";
 import type { WorkspaceActions } from "../data/useWorkspace";
 import { READ_ONLY } from "../config";
+import { CLOUD, signOut } from "../data/firebase";
 import { SidebarIcon } from "./SidebarIcon";
 import type { AutoBackup } from "../data/autoBackup";
 
@@ -373,6 +374,16 @@ export function Sidebar({
             백업 내보내기
           </button>
           <button onClick={() => fileRef.current?.click()}>백업 가져오기</button>
+          {CLOUD && (
+            <button
+              onClick={() => {
+                actions.flush();
+                signOut().then(() => window.location.reload());
+              }}
+            >
+              로그아웃
+            </button>
+          )}
           <input
             ref={fileRef}
             type="file"
