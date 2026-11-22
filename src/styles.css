@@ -2310,3 +2310,28 @@ button {
 .app-body.mobile.doc-wide .doc-bar-left {
   left: 46px;
 }
+
+/* 폰: 문서 양옆 여백을 80px에서 24px로 줄여 글 칸을 넓힌다.
+   오른쪽에 떠 있는 목차는 글 위에 겹치므로 숨긴다. */
+@media (max-width: 700px) {
+  .doc-title,
+  .doc-props,
+  .doc-props-bar,
+  .doc-keywords {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  .bn-editor {
+    padding-inline: 24px;
+  }
+
+  .doc-children {
+    margin-left: 24px;
+    margin-right: 24px;
+  }
+
+  .doc-toc {
+    display: none;
+  }
+}
