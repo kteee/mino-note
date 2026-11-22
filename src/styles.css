@@ -2335,3 +2335,12 @@ button {
     display: none;
   }
 }
+
+/* 꾹 눌러 끌 때 휴대폰의 글자 선택·메뉴가 뜨지 않게 한다. */
+.tree-pane [data-id],
+.sidebar-topic,
+.sidebar-group-toggle {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

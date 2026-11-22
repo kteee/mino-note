@@ -26,6 +26,7 @@ import {
 import type { WorkspaceActions } from "../data/useWorkspace";
 import { useAutoHeight } from "./useAutoHeight";
 import { PriorityMark, StatusMark } from "./Status";
+import { holdToDrag } from "./holdToDrag";
 import { READ_ONLY } from "../config";
 
 interface Props {
@@ -347,22 +348,36 @@ export function TreePane({
 
   const startNodeDrag = (e: ReactPointerEvent, id: string) => {
     if (e.button !== 0 || editingId === id) return;
-    setHiddenSelection(null);
-    actions.select(id);
-    focusPane();
-    // 공개 빌드에서는 옮길 수 없으니 누르자마자 문서를 연다.
-    if (id === topic.rootId || READ_ONLY) {
-      onOpenDoc();
-      return;
-    }
-
+    const pick = () => {
+      setHiddenSelection(null);
+      actions.select(id);
+      focusPane();
+    };
     const startX = e.clientX;
     const startY = e.clientY;
     const title = topic.nodes[id].title || "제목 없음";
     let dragging = false;
     let target: Drop | null = null;
+    // 중심 항목과 공개 빌드는 옮길 수 없으니 끌기 없이 문서만 연다.
+    const fixed = id === topic.rootId || READ_ONLY;
+    const hold = holdToDrag(e, DRAG_THRESHOLD, () => {
+      pick();
+      if (fixed) return;
+      dragging = true;
+      setGhost({ x: startX, y: startY, title });
+    });
+    // 손가락은 스크롤일 수 있어서, 고르기는 손을 뗄 때(또는 꾹 눌렀을 때) 한다.
+    if (!hold.state.touch) {
+      pick();
+      if (fixed) {
+        hold.dispose();
+        onOpenDoc();
+        return;
+      }
+    }
 
     const move = (ev: PointerEvent) => {
+      if (!hold.check(ev) || fixed) return;
       if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD)
         return;
       dragging = true;
@@ -399,16 +414,26 @@ export function TreePane({
       }
       setDrop(target);
     };
-    const up = () => {
+    const end = (cancelled: boolean) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      hold.dispose();
       setGhost(null);
       setDrop(null);
+      // 스크롤로 끝난 손가락은 아무것도 고르지 않는다.
+      if (cancelled || hold.state.scrolled) return;
       if (dragging && target) actions.move(id, target.id, target.place, target.side);
-      if (!dragging) onOpenDoc();
+      if (!dragging) {
+        if (hold.state.touch) pick();
+        onOpenDoc();
+      }
     };
+    const up = () => end(false);
+    const cancel = () => end(true);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
   };
 
   /** 제목이 줄바꿈 없이 한 줄에 다 들어가는 항목 폭 */

@@ -5,6 +5,7 @@ import type { WorkspaceActions } from "../data/useWorkspace";
 import { READ_ONLY } from "../config";
 import { CLOUD, signOut } from "../data/firebase";
 import { SidebarIcon } from "./SidebarIcon";
+import { holdToDrag } from "./holdToDrag";
 import type { AutoBackup } from "../data/autoBackup";
 
 interface Props {
@@ -143,8 +144,13 @@ export function Sidebar({
     const startY = e.clientY;
     let dragging = false;
     let target: Target | null = null;
+    const hold = holdToDrag(e, DRAG_THRESHOLD, () => {
+      dragging = true;
+      setGhost({ x: startX, y: startY, title: dragged.title });
+    });
 
     const move = (ev: PointerEvent) => {
+      if (!hold.check(ev)) return;
       if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD)
         return;
       dragging = true;
@@ -155,6 +161,8 @@ export function Sidebar({
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      hold.dispose();
       if (!dragging) return;
       setGhost(null);
       setMark(null);
@@ -166,6 +174,7 @@ export function Sidebar({
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
 
   const unlessDragged = (fn: () => void) => () => {
