@@ -1,13 +1,13 @@
 rules_version = '2';
 
 // 트리로그 노트는 주인 계정만 읽고 쓴다.
-// OWNER_UID 자리에 로그인 화면에 나온 '계정 ID'를 넣는다.
+// 주인 계정 ID는 로그인 화면(등록 안 된 계정)에 나온다.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid}/{rest=**} {
       allow read, write: if request.auth != null
         && request.auth.uid == uid
-        && uid == "OWNER_UID";
+        && uid == "seLD66y4coQPdY8vLVBc6HSbPTo2";
     }
   }
 }
