@@ -2240,3 +2240,73 @@ button {
     display: none !important;
   }
 }
+
+/* 폰(좁은 화면): 트리는 위, 문서는 아래. 가운데 줄을 위아래로 끌어 나눈다. */
+.app-body.mobile {
+  flex-direction: column;
+}
+
+.app-body.mobile .app-left {
+  width: 100%;
+  transition: height var(--panel-motion);
+}
+
+.app-body.mobile .app-right {
+  left: 0;
+  width: 100%;
+  box-shadow: 0 -10px 24px -14px rgba(43, 47, 54, 0.12);
+  transition:
+    transform var(--panel-motion),
+    top var(--panel-motion);
+}
+
+.app-body.mobile.resizing .app-right {
+  transition: none;
+}
+
+.app-body.mobile.doc-closed .app-right {
+  transform: translateY(100%);
+}
+
+.app-body.mobile .divider {
+  width: 100%;
+  height: 13px;
+  margin: -6px 0;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.app-body.mobile .divider::after {
+  top: 6px;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 1px;
+}
+
+/* 폰: 사이드바는 화면 위에 겹쳐 열고, 바깥은 어둡게 덮는다. */
+.sidebar-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+}
+
+.sidebar-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 22, 26, 0.32);
+}
+
+.sidebar-layer .sidebar {
+  position: relative;
+  width: min(300px, 85vw);
+  height: 100%;
+  box-shadow: 8px 0 24px rgba(20, 22, 26, 0.16);
+}
+
+/* 폰에서 문서가 화면을 다 쓸 때는 사이드바 버튼이 문서 위 왼쪽에 오므로 문서 버튼을 옆으로 비킨다. */
+.app-body.mobile.doc-wide .doc-bar-left {
+  left: 46px;
+}

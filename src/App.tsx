@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { useWorkspace } from "./data/useWorkspace";
 import { onCloudError, SAVE_ERROR } from "./data/db";
@@ -37,6 +38,20 @@ function loadSplit(): number {
   } catch {
     return 50;
   }
+}
+
+/** 폰처럼 좁은 화면. 트리를 위, 문서를 아래에 두고 사이드바는 화면 위에 겹쳐 연다. */
+const MOBILE_QUERY = "(max-width: 700px)";
+
+function useMobile(): boolean {
+  const [mobile, setMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_QUERY);
+    const change = () => setMobile(query.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  return mobile;
 }
 
 function loadSidebarOpen(): boolean {
@@ -77,6 +92,11 @@ export function App() {
   const [docOpen, setDocOpen] = useState(true);
   const [resizing, setResizing] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(loadSidebarOpen);
+  const mobile = useMobile();
+  /** 폰에서 트리 칸이 차지하는 높이(%). 처음엔 위쪽 40% */
+  const [splitV, setSplitV] = useState(40);
+  /** 폰에서 겹쳐 연 사이드바. 기억하지 않고 늘 닫힌 채로 시작한다. */
+  const [drawer, setDrawer] = useState(false);
   /** '모든 문서' 화면을 보는 중인지 */
   const [allDocs, setAllDocs] = useState(false);
   const [searchFocus, setSearchFocus] = useState(0);
@@ -140,6 +160,7 @@ export function App() {
 
   const createdTopic = (rootId: string) => {
     setAllDocs(false);
+    setDrawer(false);
     setDocOpen(true);
     setTitleEditId(rootId);
   };
@@ -150,6 +171,7 @@ export function App() {
   };
 
   const changeSidebar = (open: boolean) => {
+    if (mobile) return setDrawer(open);
     setSidebarOpen(open);
     try {
       localStorage.setItem(SIDEBAR_KEY, open ? "open" : "closed");
@@ -174,6 +196,19 @@ export function App() {
   const startResize = (e: ReactPointerEvent) => {
     e.preventDefault();
     const rect = bodyRef.current!.getBoundingClientRect();
+    if (mobile) {
+      setResizing(true);
+      const moveV = (ev: PointerEvent) =>
+        setSplitV(Math.min(80, Math.max(15, ((ev.clientY - rect.top) / rect.height) * 100)));
+      const upV = () => {
+        window.removeEventListener("pointermove", moveV);
+        window.removeEventListener("pointerup", upV);
+        setResizing(false);
+      };
+      window.addEventListener("pointermove", moveV);
+      window.addEventListener("pointerup", upV);
+      return;
+    }
     let latest = split;
     setResizing(true);
     const move = (ev: PointerEvent) => {
@@ -196,7 +231,8 @@ export function App() {
 
   return (
     <div className="app">
-      {sidebarOpen && (
+      {(mobile ? drawer : sidebarOpen) && (
+        <SidebarLayer mobile={mobile} onClose={() => setDrawer(false)}>
         <Sidebar
           topics={workspace.topics}
           groups={workspace.groups}
@@ -204,13 +240,20 @@ export function App() {
           activeId={allDocs ? null : topic.id}
           actions={actions}
           onCreated={createdTopic}
-          onTopicOpen={() => setAllDocs(false)}
-          onAllDocs={openAllDocs}
+          onTopicOpen={() => {
+            setAllDocs(false);
+            setDrawer(false);
+          }}
+          onAllDocs={() => {
+            openAllDocs();
+            setDrawer(false);
+          }}
           onDeleteTopic={deleteTopic}
           backup={backup}
           onError={showError}
           onCollapse={() => changeSidebar(false)}
         />
+        </SidebarLayer>
       )}
       {allDocs && (
         <AllDocs
@@ -226,15 +269,19 @@ export function App() {
       )}
       <div
         hidden={allDocs}
-        className={`app-body ${docOpen ? "" : "doc-closed"} ${wide ? "doc-wide" : ""} ${resizing ? "resizing" : ""}`}
+        className={`app-body ${mobile ? "mobile" : ""} ${docOpen ? "" : "doc-closed"} ${wide ? "doc-wide" : ""} ${resizing ? "resizing" : ""}`}
         ref={bodyRef}
       >
         <div
-          style={{ width: !docOpen ? "100%" : wide ? "0%" : `${split}%` }}
+          style={
+            mobile
+              ? { height: !docOpen ? "100%" : wide ? "0%" : `${splitV}%` }
+              : { width: !docOpen ? "100%" : wide ? "0%" : `${split}%` }
+          }
           className="app-left"
           inert={wide}
         >
-          {!sidebarOpen && (
+          {(mobile || !sidebarOpen) && (
             <button
               className="sidebar-open"
               aria-label="사이드바 펼치기"
@@ -255,7 +302,19 @@ export function App() {
           />
         </div>
         <div className="divider" onPointerDown={startResize} />
-        <div className="app-right" style={{ width: wide ? "100%" : `${100 - split}%` }}>
+        <div
+          className="app-right"
+          style={
+            mobile
+              ? { top: wide ? "0%" : `${splitV}%` }
+              : { width: wide ? "100%" : `${100 - split}%` }
+          }
+        >
+          {mobile && wide && (
+            <button className="sidebar-open" aria-label="사이드바 펼치기" onClick={() => setDrawer(true)}>
+              <SidebarIcon open={false} />
+            </button>
+          )}
           <DocBar
             wide={wide}
             single={single}
@@ -307,6 +366,25 @@ export function App() {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** 폰에서는 사이드바를 화면 위에 겹쳐 열고, 바깥을 누르면 닫는다. 큰 화면에서는 그대로 둔다. */
+function SidebarLayer({
+  mobile,
+  onClose,
+  children,
+}: {
+  mobile: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  if (!mobile) return <>{children}</>;
+  return (
+    <div className="sidebar-layer">
+      <div className="sidebar-backdrop" onClick={onClose} />
+      {children}
     </div>
   );
 }
