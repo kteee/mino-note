@@ -1,5 +1,5 @@
 {
-  "name": "treelog",
+  "name": "mino",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -7,16 +7,15 @@
     "dev": "vite --port 5184 --strictPort",
     "test": "vitest run",
     "build": "tsc --noEmit && vitest run && vite build",
-    "build:public": "tsc --noEmit && vitest run && vite build --mode public",
     "preview": "vite preview",
-    "notes": "node scripts/publish-notes.mjs",
-    "deploy": "npm run build && npx -y firebase-tools@15.37.0 deploy",
+    "deploy": "node scripts/check-contact.mjs && npm run build && npx -y firebase-tools@15.37.0 deploy --only firestore,hosting:mino-note",
     "firebase": "npx -y firebase-tools@15.37.0"
   },
   "dependencies": {
     "@blocknote/core": "^0.57.0",
     "@blocknote/mantine": "^0.57.0",
     "@blocknote/react": "^0.57.0",
+    "@fontsource-variable/noto-sans-kr": "^5.3.2",
     "@mantine/core": "^9.7.5",
     "@mantine/hooks": "^9.7.5",
     "firebase": "^13.4.0",
