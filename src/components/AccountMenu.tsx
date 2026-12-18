@@ -1,35 +1,144 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ContactModal } from "./ContactModal";
-import { storedBytes } from "../data/db";
+import { STORAGE_FULL, storedBytes } from "../data/db";
+import { BAD_BACKUP, type WorkspaceActions } from "../data/useWorkspace";
 import { accountEmail } from "../data/firebase";
 import { USAGE_LIMIT, formatBytes } from "../data/usage";
 
 interface Props {
   onSignOut: () => void;
   onWithdraw: () => void;
+  actions: WorkspaceActions;
+  /** 가져오기·내보내기 결과를 알린다 */
+  onMessage: (message: string) => void;
+}
+
+const failed = (e: unknown, message: string) =>
+  e instanceof Error && e.message === STORAGE_FULL
+    ? "저장 공간이 부족하여 가져오지 못했습니다."
+    : message;
+
+/** 로그인 전에 이 브라우저에서 쓴 노트를 계정으로 가져오고 결과를 알린다. */
+export async function importGuestNotes(actions: WorkspaceActions, say: (message: string) => void) {
+  try {
+    const count = await actions.importGuest();
+    say(count ? `노트 ${count}개를 가져왔습니다.` : "가져올 노트가 없습니다.");
+  } catch (e) {
+    console.error(e);
+    say(failed(e, "노트를 가져오지 못했습니다."));
+  }
+}
+
+async function exportBackup(actions: WorkspaceActions, say: (message: string) => void) {
+  try {
+    const backup = await actions.exportBackup();
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(backup)], { type: "application/json" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `mino-backup-${backup.exportedAt?.slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error(e);
+    say("백업 파일을 만들지 못했습니다.");
+  }
+}
+
+async function importBackup(actions: WorkspaceActions, file: File, say: (message: string) => void) {
+  try {
+    const count = await actions.importBackup(JSON.parse(await file.text()));
+    say(count ? `노트 ${count}개를 가져왔습니다.` : "이미 있는 노트라 가져올 것이 없습니다.");
+  } catch (e) {
+    const bad = e instanceof SyntaxError || (e instanceof Error && e.message === BAD_BACKUP);
+    if (!bad) console.error(e);
+    say(bad ? "MiNo 백업 파일이 아닙니다." : failed(e, "백업을 가져오지 못했습니다."));
+  }
+}
+
+/** 옆으로 펼쳐지는 하위 메뉴가 달린 칸. 올리거나 누르면 펼친다. */
+function Submenu({
+  label,
+  open,
+  setOpen,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="context-menu-parent"
+      onPointerEnter={() => setOpen(true)}
+      onPointerLeave={() => setOpen(false)}
+    >
+      <button
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={open ? "open" : ""}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(!open);
+        }}
+      >
+        {label}
+        <svg
+          className="context-menu-more"
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4.5 3 7.5 6 4.5 9" />
+        </svg>
+      </button>
+      {open && (
+        <div className="context-submenu to-top" role="menu">
+          <div className="context-submenu-box account-menu-links">{children}</div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** 사이드바 맨 아래의 로그인한 계정. 누르면 로그아웃, 탈퇴, 정책 문서 메뉴가 위로 펼쳐진다. */
-export function AccountMenu({ onSignOut, onWithdraw }: Props) {
+export function AccountMenu({ onSignOut, onWithdraw, actions, onMessage }: Props) {
   const [open, setOpen] = useState(false);
   const [contact, setContact] = useState(false);
-  const [more, setMore] = useState(false);
+  /** 펼친 하위 메뉴 */
+  const [sub, setSub] = useState<"data" | "links" | null>(null);
+  /** 로그인 전에 이 브라우저에서 쓴 노트 중 가져올 수 있는 개수 */
+  const [guest, setGuest] = useState(0);
+  const fileRef = useRef<HTMLInputElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const email = accountEmail();
   const [used, setUsed] = useState<number | null>(null);
 
   // 메뉴를 열 때마다 다시 잰다.
   useEffect(() => {
-    setMore(false);
+    setSub(null);
     if (!open) return;
     let alive = true;
+    actions
+      .guestCount()
+      .then((count) => alive && setGuest(count))
+      .catch(() => alive && setGuest(0));
     storedBytes()
       .then((bytes) => alive && setUsed(bytes))
       .catch(() => alive && setUsed(null));
     return () => {
       alive = false;
     };
-  }, [open]);
+  }, [open, actions]);
 
   useEffect(() => {
     if (!open) return;
@@ -70,54 +179,39 @@ export function AccountMenu({ onSignOut, onWithdraw }: Props) {
             </div>
           )}
           {used !== null && <div className="context-menu-line" />}
-          {/* 정책 문서와 문의는 자주 쓰지 않아서 한 칸에 묶고, 올리거나 누르면 옆에 펼친다. */}
-          <div
-            className="context-menu-parent"
-            onPointerEnter={() => setMore(true)}
-            onPointerLeave={() => setMore(false)}
+          {/* 자주 쓰지 않는 것은 한 칸에 묶고, 올리거나 누르면 옆에 펼친다. */}
+          <Submenu
+            label="데이터 관리"
+            open={sub === "data"}
+            setOpen={(on) => setSub(on ? "data" : null)}
           >
-            <button
-              role="menuitem"
-              aria-haspopup="menu"
-              aria-expanded={more}
-              className={more ? "open" : ""}
-              onClick={(e) => {
-                e.stopPropagation();
-                setMore(!more);
-              }}
-            >
-              약관 및 문의
-              <svg
-                className="context-menu-more"
-                width="12"
-                height="12"
-                viewBox="0 0 12 12"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4.5 3 7.5 6 4.5 9" />
-              </svg>
-            </button>
-            {more && (
-              <div className="context-submenu to-top" role="menu">
-                <div className="context-submenu-box account-menu-links">
-                  <a role="menuitem" href="/privacy" target="_blank" rel="noreferrer">
-                    개인정보 처리방침
-                  </a>
-                  <a role="menuitem" href="/terms" target="_blank" rel="noreferrer">
-                    이용약관
-                  </a>
-                  <button role="menuitem" onClick={() => setContact(true)}>
-                    문의하기
-                  </button>
-                </div>
-              </div>
+            {guest > 0 && (
+              <button role="menuitem" onClick={() => void importGuestNotes(actions, onMessage)}>
+                로그인 전 노트 가져오기 ({guest})
+              </button>
             )}
-          </div>
+            <button role="menuitem" onClick={() => void exportBackup(actions, onMessage)}>
+              백업 내보내기
+            </button>
+            <button role="menuitem" onClick={() => fileRef.current?.click()}>
+              백업 가져오기
+            </button>
+          </Submenu>
+          <Submenu
+            label="약관 및 문의"
+            open={sub === "links"}
+            setOpen={(on) => setSub(on ? "links" : null)}
+          >
+            <a role="menuitem" href="/privacy" target="_blank" rel="noreferrer">
+              개인정보 처리방침
+            </a>
+            <a role="menuitem" href="/terms" target="_blank" rel="noreferrer">
+              이용약관
+            </a>
+            <button role="menuitem" onClick={() => setContact(true)}>
+              문의하기
+            </button>
+          </Submenu>
           <button role="menuitem" onClick={onSignOut}>
             로그아웃
           </button>
@@ -138,6 +232,18 @@ export function AccountMenu({ onSignOut, onWithdraw }: Props) {
         </span>
         <span className="account-email">{email}</span>
       </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          // 같은 파일을 다시 골라도 알아채게 비운다.
+          e.target.value = "";
+          if (file) void importBackup(actions, file, onMessage);
+        }}
+      />
       {contact && <ContactModal onClose={() => setContact(false)} />}
     </div>
   );

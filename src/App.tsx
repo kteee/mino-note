@@ -8,10 +8,11 @@ import {
   type ReactNode,
 } from "react";
 import { useWorkspace } from "./data/useWorkspace";
-import { loadDoc, onCloudError, SAVE_ERROR, saveDoc, takeMovedCount } from "./data/db";
+import { loadDoc, onCloudError, SAVE_ERROR, saveDoc } from "./data/db";
 import { isSingle, type TopicKind } from "./model/tree";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { WithdrawModal } from "./components/WithdrawModal";
+import { importGuestNotes } from "./components/AccountMenu";
 import { AllDocs } from "./components/AllDocs";
 import { DocBar } from "./components/DocBar";
 import { DocPane } from "./components/DocPane";
@@ -25,8 +26,9 @@ import { SidebarResizer, useSidebarWidth } from "./components/SidebarResizer";
 
 interface Toast {
   message: string;
-  /** 있으면 '되돌리기' 버튼을 보여 준다 */
+  /** 있으면 버튼을 보여 준다. 이름을 따로 주지 않으면 '되돌리기' */
   onUndo?: () => void;
+  undoLabel?: string;
   /** 되돌리면 되살아날 문서의 항목. 그 항목에 새 문서를 만들면 덮어쓰지 않게 알림을 닫는다. */
   docId?: string;
 }
@@ -45,6 +47,7 @@ const SIDEBAR_KEY = "logic-note:sidebar";
 const PROPS_KEY = "logic-note:props-open";
 const CHILDREN_KEY = "logic-note:children-open";
 const TOAST_MS = 5000;
+const GUEST_ASKED_KEY = "logic-note:guest-asked";
 
 function loadSplit(): number {
   try {
@@ -171,12 +174,28 @@ export function App() {
     return () => cancelAnimationFrame(frame);
   }, [topicId]);
 
-  // 로그인하기 전에 쓴 노트를 계정으로 옮겼으면 알려 준다.
+  // 로그인하기 전에 이 브라우저에서 쓴 노트가 있으면 가져올지 묻는다. 창을 연 동안 한 번만 묻고,
+  // 그 뒤로는 계정 메뉴의 '데이터 관리'에서 가져온다.
   const loaded = workspace !== null;
   useEffect(() => {
-    const count = loaded ? takeMovedCount() : 0;
-    if (count) setToast({ message: `로그인 전에 쓴 노트 ${count}개를 내 계정으로 옮겼습니다.` });
-  }, [loaded]);
+    if (!loaded || sessionStorage.getItem(GUEST_ASKED_KEY)) return;
+    let alive = true;
+    actions
+      .guestCount()
+      .then((count) => {
+        if (!alive || !count) return;
+        sessionStorage.setItem(GUEST_ASKED_KEY, "1");
+        setToast({
+          message: `로그인 전에 작성한 노트 ${count}개가 있습니다.`,
+          onUndo: () => void importGuestNotes(actions, showError),
+          undoLabel: "가져오기",
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [loaded, actions, showError]);
 
   useEffect(() => {
     if (!toast) return;
@@ -484,7 +503,7 @@ export function App() {
                 setToast(null);
               }}
             >
-              되돌리기
+              {toast.undoLabel ?? "되돌리기"}
             </button>
           )}
         </div>

@@ -2917,6 +2917,12 @@ button {
 }
 
 .account-menu a,
+/* 긴 이름이 두 줄로 꺾이지 않게 칸을 이름만큼 넓힌다. */
+.account-menu-links {
+  width: max-content;
+  white-space: nowrap;
+}
+
 .account-menu-links a {
   display: flex;
   align-items: center;

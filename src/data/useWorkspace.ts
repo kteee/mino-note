@@ -3,11 +3,18 @@ import * as tree from "../model/tree";
 import type { Place, Side, Topic, TopicView } from "../model/tree";
 import * as groups from "../model/workspace";
 import { CLOUD } from "./firebase";
+import { addGuestNotes } from "../model/guestNotes";
+import type { Notes } from "../model/sample";
 import {
+  addNotes,
+  clearGuestNotes,
+  createBackup,
   deleteAccount,
   hasRemoteChanges,
   loadAllDocs,
   loadWorkspace,
+  parseBackup,
+  readGuestNotes,
   removeOrphanDocs,
   saveWorkspace,
   type Workspace,
@@ -15,6 +22,8 @@ import {
 
 const HISTORY_LIMIT = 100;
 const SAVE_DELAY = 250;
+/** 백업으로 읽을 수 없는 파일을 골랐을 때의 오류 이름 */
+export const BAD_BACKUP = "bad-backup";
 
 function firstWorkspace(): Workspace {
   const topic = tree.createTopic("새 주제");
@@ -165,7 +174,44 @@ export function useWorkspace(onSaveError: () => void) {
       commit({ ...w, topics: w.topics.map((t) => (t.id === before.id ? next : t)) });
     };
 
+    /** 노트를 더한 모습을 저장하고 화면에 반영한다. 더한 노트 가운데 하나가 열린다. */
+    const add = async (added: Notes) => {
+      window.clearTimeout(timer.current);
+      await addNotes(added);
+      lastHistoryKey.current = null;
+      commit(
+        groups.normalizeGroups({
+          ...added.workspace,
+          topics: added.workspace.topics.map(tree.assignBranchColors),
+        }),
+      );
+    };
+
     return {
+      /** 로그인 전에 이 브라우저에서 쓴 노트 중 가져올 수 있는 개수 */
+      guestCount: async () => (await readGuestNotes(current.current ?? undefined))?.count ?? 0,
+      /** 로그인 전에 쓴 노트를 계정으로 가져온다. 가져온 개수를 준다. */
+      importGuest: async () => {
+        const added = await readGuestNotes(current.current!);
+        if (!added) return 0;
+        await add(added);
+        await clearGuestNotes();
+        return added.count;
+      },
+      /** 지금 노트 전체를 백업 파일에 담을 모습으로 만든다. */
+      exportBackup: () => {
+        flush();
+        return createBackup(current.current!);
+      },
+      /** 백업 파일의 노트를 지금 노트 뒤에 붙인다. 이미 있는 노트는 건너뛴다. 붙인 개수를 준다. */
+      importBackup: async (data: unknown) => {
+        const notes = parseBackup(data);
+        if (!notes) throw new Error(BAD_BACKUP);
+        const added = addGuestNotes(current.current!, notes, undefined);
+        if (!added) return 0;
+        await add(added);
+        return added.count;
+      },
       select: (id: string) => apply(tree.selectNode(active(), id), false),
       /** 접기는 보는 방식이라 실행 취소 기록에 넣지 않는다. */
       toggleCollapsed: (id: string) => apply(tree.toggleCollapsed(active(), id), false),

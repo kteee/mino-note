@@ -2,10 +2,10 @@ import { clear, createStore, del, get, keys, setMany, entries, update } from "id
 import type { Workspace } from "../model/workspace";
 import { GUEST, OWNER_UID } from "../config";
 import { addGuestNotes } from "../model/guestNotes";
-import { createGuide, createSample, GUIDE_TITLE, type Notes } from "../model/sample";
+import { createGuide, createSample, type Notes } from "../model/sample";
 import { CLOUD, deleteLogin } from "./firebase";
 import * as cloud from "./cloud";
-import { jsonBytes } from "./usage";
+import { jsonBytes, USAGE_LIMIT } from "./usage";
 
 export type { Workspace };
 
@@ -156,75 +156,96 @@ async function loadGuest(): Promise<Workspace> {
   return sample.workspace;
 }
 
-let movedCount = 0;
-
-/** 방금 계정으로 옮긴 주제 수. 한 번 읽으면 0으로 돌아간다. */
-export function takeMovedCount(): number {
-  const count = movedCount;
-  movedCount = 0;
-  return count;
-}
+/** 저장 공간이 모자라 노트를 더하지 못했을 때의 오류 이름 */
+export const STORAGE_FULL = "storage-full";
 
 /**
- * 로그인하기 전에 이 브라우저에서 쓴 노트를 계정 노트 뒤에 붙인다.
- * 이 기기 저장소에 다 쓴 다음에 방문자 저장소를 비워서, 중간에 창을 닫아도 잃지 않는다.
+ * 로그인 전에 이 브라우저에서 쓴 노트를 계정 노트 뒤에 붙인 모습. 가져올 게 없으면 null.
+ * 로그인해도 저절로 옮기지 않는다. 여럿이 쓰는 컴퓨터에서 남이 쓴 노트가 내 계정에 섞이지 않게,
+ * 본인이 가져오겠다고 할 때만 옮긴다(addNotes → clearGuestNotes).
  */
-async function moveGuestNotes(
+export async function readGuestNotes(
   account: Workspace | undefined,
-  /** 클라우드에도 이 기기에도 아무것도 없는, 처음 가입한 계정인지 */
-  fresh = false,
-): Promise<Workspace | undefined> {
-  const guestStore = createStore(GUEST_DB, "kv");
+): Promise<(Notes & { count: number }) | null> {
+  if (!syncing()) return null;
   // 한 번에 통째로 읽는다. 나눠 읽으면 다른 탭이 옮기고 비우는 사이에 트리만 읽혀서,
   // 문서가 빈 노트를 옮기게 된다.
-  const saved = new Map(await entries<string, unknown>(guestStore));
+  const saved = new Map(await entries<string, unknown>(createStore(GUEST_DB, "kv")));
   const workspace = saved.get(WORKSPACE_KEY) as Workspace | undefined;
-  const guest: Notes = { workspace: workspace!, docs: {} };
+  if (!workspace) return null;
+  const guest: Notes = { workspace, docs: {} };
   for (const [key, value] of saved) {
     if (key.startsWith(DOC_PREFIX)) guest.docs[key.slice(DOC_PREFIX.length)] = value as unknown[];
   }
-  let merged = workspace
-    ? addGuestNotes(account, guest, saved.get(SEED_KEY) as Notes | undefined)
-    : null;
-  // 처음 가입한 계정은 빈 화면 대신 사용법을 맨 앞에 넣는다. 클라우드에 문서가 하나라도 있으면
-  // 트리만 잃은 계정일 수 있어서 넣지 않는다(새 트리가 생기면 남은 문서가 정리될 수 있다).
-  // 로그인 전에 고친 사용법을 옮겨 왔으면 두 개가 되지 않게 넣지 않는다.
-  if (
-    fresh &&
-    !account &&
-    !merged?.workspace.topics.some((t) => t.nodes[t.rootId].title === GUIDE_TITLE)
-  ) {
-    const guide = createGuide();
-    merged = {
-      workspace: merged
-        ? { ...merged.workspace, topics: [...guide.workspace.topics, ...merged.workspace.topics] }
-        : guide.workspace,
-      docs: { ...guide.docs, ...merged?.docs },
-      count: merged?.count ?? 0,
-    };
-    merged.workspace.activeId = guide.workspace.activeId;
+  return addGuestNotes(account, guest, saved.get(SEED_KEY) as Notes | undefined);
+}
+
+/** 계정으로 가져온 뒤에 로그인 전 노트를 비운다. 다시 로그아웃하면 예시가 새로 들어간다. */
+export const clearGuestNotes = () => clear(createStore(GUEST_DB, "kv"));
+
+/**
+ * 노트를 더한 모습(트리 전체와 새로 생긴 문서)을 저장하고 클라우드에 올린다.
+ * 트리와 문서를 이 기기에 한꺼번에 써서, 중간에 창을 닫아도 문서 없는 노트가 남지 않는다.
+ */
+export async function addNotes(added: Notes) {
+  if (erasing) return;
+  if ((await storedBytes()) + jsonBytes(added.docs) > USAGE_LIMIT) throw new Error(STORAGE_FULL);
+  const at = Date.now();
+  const ids = Object.keys(added.docs);
+  const writes: [string, unknown][] = [
+    [WORKSPACE_KEY, added.workspace],
+    [SAVED_AT_KEY, at],
+    ...ids.map((id) => [DOC_PREFIX + id, added.docs[id]] as [string, unknown[]]),
+  ];
+  if (!syncing()) return setMany(writes, store);
+  const info: SyncInfo = (await get<SyncInfo>(SYNC_KEY, store)) ?? { docs: {} };
+  info.workspace = { at, synced: info.workspace?.synced ?? 0 };
+  for (const id of ids) info.docs[id] = { at, synced: 0 };
+  await setMany([...writes, [SYNC_KEY, info]], store);
+  const docs = Object.fromEntries(ids.map((id) => [id, { value: added.docs[id], savedAt: at }]));
+  upload(cloud.putMany({ value: added.workspace, savedAt: at }, docs, at), null, ids, at);
+}
+
+// ───────────── 백업 파일 ─────────────
+
+export interface Backup extends Notes {
+  /** 예전에 내보낸 파일은 이름을 바꾸기 전 표시(logic-note)를 달고 있다. */
+  app: "mino" | "logic-note";
+  version: 1;
+  exportedAt?: string;
+}
+
+/** 지금 노트 전체를 파일 하나로 내보낼 모습. 지운 노트의 문서는 뺀다. */
+export async function createBackup(workspace: Workspace): Promise<Backup> {
+  const live = new Set(workspace.topics.flatMap((t) => Object.keys(t.nodes)));
+  const docs: Backup["docs"] = {};
+  for (const [id, doc] of Object.entries(await loadAllDocs())) if (live.has(id)) docs[id] = doc;
+  return { app: "mino", version: 1, exportedAt: new Date().toISOString(), workspace, docs };
+}
+
+/** 백업 파일에서 읽은 값이 제대로 된 노트인지 보고, 맞으면 노트만 꺼낸다. 아니면 null. */
+export function parseBackup(value: unknown): Notes | null {
+  const b = value as Partial<Backup> | null;
+  if (b?.app !== "mino" && b?.app !== "logic-note") return null;
+  const topics = b.workspace?.topics;
+  if (!Array.isArray(topics) || !topics.length) return null;
+  if (!b.docs || typeof b.docs !== "object" || Array.isArray(b.docs)) return null;
+  for (const t of topics) {
+    if (typeof t?.id !== "string" || !t.nodes?.[t.rootId]) return null;
+    for (const n of Object.values(t.nodes)) {
+      if (typeof n?.title !== "string" || !Array.isArray(n.children)) return null;
+      if (n.children.some((c) => !t.nodes[c])) return null;
+    }
   }
-  if (merged) {
-    const at = Date.now();
-    const ids = Object.keys(merged.docs);
-    const info: SyncInfo = (await get<SyncInfo>(SYNC_KEY, store)) ?? { docs: {} };
-    info.workspace = { at, synced: info.workspace?.synced ?? 0 };
-    for (const id of ids) info.docs[id] = { at, synced: 0 };
-    await setMany(
-      [
-        [WORKSPACE_KEY, merged.workspace],
-        [SAVED_AT_KEY, at],
-        [SYNC_KEY, info],
-        ...ids.map((id) => [DOC_PREFIX + id, merged.docs[id]] as [string, unknown[]]),
-      ],
-      store,
-    );
-    const docs = Object.fromEntries(ids.map((id) => [id, { value: merged.docs[id], savedAt: at }]));
-    upload(cloud.putMany({ value: merged.workspace, savedAt: at }, docs, at), null, ids, at);
-    movedCount = merged.count;
-  }
-  if (workspace) await clear(guestStore);
-  return merged?.workspace ?? account;
+  if (Object.values(b.docs).some((d) => !Array.isArray(d))) return null;
+  return {
+    workspace: {
+      ...b.workspace!,
+      topics: topics.map((t) => (t.nodes[t.selectedId] ? t : { ...t, selectedId: t.rootId })),
+      groups: Array.isArray(b.workspace!.groups) ? b.workspace!.groups : [],
+    },
+    docs: b.docs,
+  };
 }
 
 /**
@@ -484,6 +505,10 @@ async function loadCloud(): Promise<Workspace | undefined> {
       .then((saved) => (saved ? cloud.deleteDocs(old) : undefined))
       .catch((e) => console.error("[cloud] clean up", e));
   }
-  const fresh = !local && !cw && !Object.keys(remote.docs).length;
-  return moveGuestNotes(workspace, fresh);
+  // 처음 가입한 계정은 빈 화면 대신 사용법 하나로 시작한다. 클라우드에 문서가 하나라도 있으면
+  // 트리만 잃은 계정일 수 있어서 넣지 않는다(새 트리가 생기면 남은 문서가 정리될 수 있다).
+  if (local || cw || Object.keys(remote.docs).length) return workspace;
+  const guide = createGuide();
+  await addNotes(guide);
+  return guide.workspace;
 }

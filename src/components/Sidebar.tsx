@@ -584,6 +584,8 @@ export function Sidebar({
               void signOut();
             }}
             onWithdraw={onWithdraw}
+            actions={actions}
+            onMessage={onError}
           />
         )
       )}

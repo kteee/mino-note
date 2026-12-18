@@ -333,7 +333,7 @@ describe("로그인 전후", () => {
     expect(await db.loadWorkspace()).toEqual(changed);
   });
 
-  it("로그인하면 고친 노트를 계정 노트 뒤에 붙여 올리고, 한 번만 옮긴다", async () => {
+  it("로그인해도 저절로 옮기지 않고, 가져오면 계정 노트 뒤에 붙여 올린다", async () => {
     globalThis.indexedDB = new IDBFactory();
     let db = await visit();
     const w = (await db.loadWorkspace())!;
@@ -344,18 +344,33 @@ describe("로그인 전후", () => {
     fake.docs = { [mine.topics[0].rootId]: { value: para("계정 글"), savedAt: 100 } };
     fake.savedAt = 100;
     db = await login("a");
-    const loaded = await db.loadWorkspace();
+    const loaded = (await db.loadWorkspace())!;
     await settle();
+    expect(loaded.topics.map((t) => t.id)).toEqual([mine.topics[0].id]);
+    expect(cloudWs()?.value.topics.map((t) => t.id)).toEqual([mine.topics[0].id]);
+    expect(fake.docs[w.topics[1].rootId]).toBeUndefined();
+
+    // 다시 열어도 가져올 노트는 그대로 남아 있다.
+    db = await login("a");
+    const again = (await db.loadWorkspace())!;
+    const added = (await db.readGuestNotes(again))!;
+    expect(added.count).toBe(1);
     const ids = [mine.topics[0].id, w.topics[1].id];
-    expect(loaded?.topics.map((t) => t.id)).toEqual(ids);
-    expect(db.takeMovedCount()).toBe(1);
+    expect(added.workspace.topics.map((t) => t.id)).toEqual(ids);
+    await db.addNotes(added);
+    await db.clearGuestNotes();
+    await settle();
     expect(cloudWs()?.value.topics.map((t) => t.id)).toEqual(ids);
     expect(fake.docs[w.topics[1].rootId].value).toEqual(para("고침"));
     expect(fake.docs[mine.topics[0].rootId].value).toEqual(para("계정 글"));
 
     db = await login("a");
-    expect((await db.loadWorkspace())?.topics.map((t) => t.id)).toEqual(ids);
-    expect(db.takeMovedCount()).toBe(0);
+    const after = (await db.loadWorkspace())!;
+    expect(after.topics.map((t) => t.id)).toEqual(ids);
+    expect(await db.readGuestNotes(after)).toBeNull();
+    // 가져온 뒤 로그아웃하면 예시가 새로 들어간다.
+    db = await visit();
+    expect((await db.loadWorkspace())?.topics.some((t) => t.id === w.topics[1].id)).toBe(false);
   });
 
   it("탈퇴하면 클라우드와 이 기기의 노트를 지운 뒤 계정을 지우고, 그 뒤로는 저장하지 않는다", async () => {
@@ -390,26 +405,23 @@ describe("로그인 전후", () => {
     expect((await db.loadWorkspace())?.topics[0].id).toBe(w.topics[0].id);
   });
 
-  it("탭 두 개가 한꺼번에 로그인해도 손대지 않은 예시나 빈 문서를 옮기지 않는다", async () => {
+  it("손대지 않은 예시나 빈 문서는 가져올 노트로 치지 않는다", async () => {
     globalThis.indexedDB = new IDBFactory();
     let db = await visit();
-    await db.loadWorkspace();
+    const w = (await db.loadWorkspace())!;
     const mine = notes("계정 노트");
     fake.workspace = { value: mine, savedAt: 100 };
     fake.savedAt = 100;
     db = await login("a");
     const both = await Promise.all([db.loadWorkspace(), db.loadWorkspace()]);
-    for (const w of both) expect(w?.topics.map((t) => t.id)).toEqual([mine.topics[0].id]);
+    for (const b of both) expect(b?.topics.map((t) => t.id)).toEqual([mine.topics[0].id]);
+    expect(await db.readGuestNotes(both[0])).toBeNull();
 
     db = await visit();
-    const w = (await db.loadWorkspace())!;
-    await db.saveDoc(w.topics[1].rootId, para("고침"));
+    await db.saveDoc(w.topics[1].rootId, []);
+    await db.saveWorkspace({ ...w, topics: [...w.topics, tree.createTopic("")] });
     db = await login("a");
-    const again = await Promise.all([db.loadWorkspace(), db.loadWorkspace()]);
-    const ids = [mine.topics[0].id, w.topics[1].id];
-    expect(again[0]?.topics.map((t) => t.id)).toEqual(ids);
-    expect((await db.loadWorkspace())?.topics.map((t) => t.id)).toEqual(ids);
-    expect(await db.loadDoc(w.topics[1].rootId)).toEqual(para("고침"));
+    expect(await db.readGuestNotes(await db.loadWorkspace())).toBeNull();
   });
 
   it("같은 브라우저라도 다른 계정과 방문자에게는 노트가 보이지 않는다", async () => {
@@ -424,7 +436,7 @@ describe("로그인 전후", () => {
     expect((await db.loadWorkspace())?.topics.some((t) => t.id === w.topics[0].id)).toBe(false);
   });
 
-  it("처음 가입한 계정은 사용법 하나로 시작하고, 로그인 전에 쓴 노트는 그 뒤에 붙인다", async () => {
+  it("처음 가입한 계정은 사용법 하나로 시작하고, 로그인 전에 쓴 노트는 가져오면 그 뒤에 붙는다", async () => {
     globalThis.indexedDB = new IDBFactory();
     let db = await login("a");
     expect(titles(await db.loadWorkspace())).toEqual(["MiNo 사용법"]);
@@ -433,7 +445,6 @@ describe("로그인 전후", () => {
     // 예시가 없으니 예시를 보라는 안내는 빠진다.
     expect(JSON.stringify(Object.values(fake.docs)[0].value)).not.toContain("마련된 예시");
     expect(Object.keys(fake.docs)).toHaveLength(1);
-    expect(db.takeMovedCount()).toBe(0);
 
     globalThis.indexedDB = new IDBFactory();
     fake.workspace = null;
@@ -442,19 +453,64 @@ describe("로그인 전후", () => {
     const guest = (await db.loadWorkspace())!;
     await db.saveWorkspace({ ...guest, topics: [...guest.topics, notes("내 노트").topics[0]] });
     db = await login("b");
-    expect(titles(await db.loadWorkspace())).toEqual(["MiNo 사용법", "내 노트"]);
-    expect(db.takeMovedCount()).toBe(1);
-  });
-
-  it("로그인 전에 고친 사용법을 옮겨 오면 사용법을 하나 더 넣지 않는다", async () => {
-    globalThis.indexedDB = new IDBFactory();
-    let db = await visit();
-    const guest = (await db.loadWorkspace())!;
-    await db.saveDoc(guest.topics[0].rootId, para("내가 고친 사용법"));
-    db = await login("a");
     const w = await db.loadWorkspace();
     expect(titles(w)).toEqual(["MiNo 사용법"]);
-    expect(await db.loadDoc(w!.topics[0].rootId)).toEqual(para("내가 고친 사용법"));
+    const added = (await db.readGuestNotes(w))!;
+    expect(added.count).toBe(1);
+    expect(titles(added.workspace)).toEqual(["MiNo 사용법", "내 노트"]);
+  });
+
+  it("저장 공간이 모자라면 노트를 더하지 않는다", async () => {
+    globalThis.indexedDB = new IDBFactory();
+    const db = await login("a");
+    const w = (await db.loadWorkspace())!;
+    const big = notes("큰 노트");
+    const added = {
+      workspace: { ...w, topics: [...w.topics, ...big.topics] },
+      docs: { [big.topics[0].rootId]: para("가".repeat(11 * 1024 * 1024)) },
+    };
+    await expect(db.addNotes(added)).rejects.toThrow(db.STORAGE_FULL);
+    expect(titles(await (await login("a")).loadWorkspace())).toEqual(["MiNo 사용법"]);
+  });
+
+  it("백업은 지금 노트만 담고, 다시 읽으면 같은 노트가 나온다", async () => {
+    globalThis.indexedDB = new IDBFactory();
+    const db = await login("a");
+    const w = notes("서울", "부산");
+    await db.saveWorkspace(w);
+    await db.saveDoc(w.topics[0].rootId, para("서울 글"));
+    await db.saveDoc("지운 항목", para("남은 글"));
+    const backup = await db.createBackup(w);
+    expect(Object.keys(backup.docs)).toEqual([w.topics[0].rootId]);
+    const read = db.parseBackup(JSON.parse(JSON.stringify(backup)))!;
+    expect(read.workspace.topics).toEqual(w.topics);
+    expect(read.docs).toEqual({ [w.topics[0].rootId]: para("서울 글") });
+    // 이름을 바꾸기 전에 내보낸 파일도 읽는다.
+    expect(db.parseBackup({ ...backup, app: "logic-note" })).not.toBeNull();
+  });
+
+  it("백업이 아닌 파일은 읽지 않는다", async () => {
+    const db = await login("a");
+    const w = notes("서울");
+    const t = w.topics[0];
+    const ok = { app: "mino", version: 1, workspace: w, docs: {} };
+    expect(db.parseBackup(ok)).not.toBeNull();
+    expect(db.parseBackup(null)).toBeNull();
+    expect(db.parseBackup([])).toBeNull();
+    expect(db.parseBackup({ ...ok, app: "other" })).toBeNull();
+    expect(db.parseBackup({ ...ok, workspace: { ...w, topics: [] } })).toBeNull();
+    expect(db.parseBackup({ ...ok, docs: [] })).toBeNull();
+    expect(db.parseBackup({ ...ok, docs: { a: "글" } })).toBeNull();
+    const broken = {
+      ...t,
+      nodes: { [t.rootId]: { ...t.nodes[t.rootId], children: ["없는 항목"] } },
+    };
+    expect(db.parseBackup({ ...ok, workspace: { ...w, topics: [broken] } })).toBeNull();
+    const lost = db.parseBackup({
+      ...ok,
+      workspace: { ...w, topics: [{ ...t, selectedId: "x" }] },
+    });
+    expect(lost?.workspace.topics[0].selectedId).toBe(t.rootId);
   });
 
   it("클라우드에 문서만 남고 트리가 없으면 새 계정으로 보지 않는다", async () => {
