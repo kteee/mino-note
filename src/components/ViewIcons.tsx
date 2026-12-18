@@ -1,4 +1,4 @@
-/** 마인드맵 그림. 사이드바와 '트리 보기' 버튼이 같이 쓴다. 16칸 svg 안에 넣는다. */
+/** 마인드맵 그림. 사이드바와 '마인드맵 보기' 버튼이 같이 쓴다. 16칸 svg 안에 넣는다. */
 export function MindmapShape() {
   return (
     <>
@@ -34,7 +34,7 @@ export function NewDocShape() {
   );
 }
 
-/** 트리 보기와 목록 보기 버튼의 아이콘. 둘 다 빈 동그라미가 중심, 찬 점이 하위 항목이다. */
+/** 마인드맵 보기와 목록 보기 버튼의 아이콘. 둘 다 빈 동그라미가 중심, 찬 점이 하위 항목이다. */
 export function ViewIcon({ kind }: { kind: "tree" | "outline" }) {
   return (
     <svg

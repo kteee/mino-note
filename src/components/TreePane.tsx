@@ -954,8 +954,8 @@ export function TreePane({
         <div className="view-toggle" role="group" aria-label="보기 방식">
           <button
             className={outline ? "" : "active"}
-            aria-label="트리 보기"
-            data-tip="트리 보기"
+            aria-label="마인드맵 보기"
+            data-tip="마인드맵 보기"
             aria-pressed={!outline}
             onClick={() => actions.setView("tree")}
           >
