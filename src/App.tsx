@@ -12,7 +12,7 @@ import { loadDoc, onCloudError, SAVE_ERROR, saveDoc } from "./data/db";
 import { isSingle, type TopicKind } from "./model/tree";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { WithdrawModal } from "./components/WithdrawModal";
-import { importGuestNotes } from "./components/AccountMenu";
+import { GuestNotesModal } from "./components/GuestNotesModal";
 import { AllDocs } from "./components/AllDocs";
 import { DocBar } from "./components/DocBar";
 import { DocPane } from "./components/DocPane";
@@ -174,6 +174,8 @@ export function App() {
     return () => cancelAnimationFrame(frame);
   }, [topicId]);
 
+  const [guestNotes, setGuestNotes] = useState(false);
+  const closeGuestNotes = useCallback(() => setGuestNotes(false), []);
   // 로그인하기 전에 이 브라우저에서 쓴 노트가 있으면 가져올지 묻는다. 창을 연 동안 한 번만 묻고,
   // 그 뒤로는 계정 메뉴의 '데이터 관리'에서 가져온다.
   const loaded = workspace !== null;
@@ -181,14 +183,15 @@ export function App() {
     if (!loaded || sessionStorage.getItem(GUEST_ASKED_KEY)) return;
     let alive = true;
     actions
-      .guestCount()
-      .then((count) => {
+      .guestNotes()
+      .then((found) => {
+        const count = found?.topics.length;
         if (!alive || !count) return;
         sessionStorage.setItem(GUEST_ASKED_KEY, "1");
         setToast({
           message: `로그인 전에 작성한 노트 ${count}개가 있습니다.`,
-          onUndo: () => void importGuestNotes(actions, showError),
-          undoLabel: "가져오기",
+          onUndo: () => setGuestNotes(true),
+          undoLabel: "확인하기",
         });
       })
       .catch(() => {});
@@ -378,6 +381,7 @@ export function App() {
             }}
             onDeleteTopic={deleteTopic}
             onWithdraw={() => setWithdrawing(true)}
+            onGuestNotes={() => setGuestNotes(true)}
             onError={showError}
             onCollapse={() => changeSidebar(false)}
           />
@@ -493,6 +497,9 @@ export function App() {
         />
       )}
       {withdrawing && <WithdrawModal onWithdraw={actions.deleteAccount} onClose={closeWithdraw} />}
+      {guestNotes && (
+        <GuestNotesModal actions={actions} onMessage={showError} onClose={closeGuestNotes} />
+      )}
       {toast && (
         <div className="toast" role="status">
           <span>{toast.message}</span>

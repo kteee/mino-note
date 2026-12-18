@@ -7,7 +7,7 @@ import { addGuestNotes } from "../model/guestNotes";
 import type { Notes } from "../model/sample";
 import {
   addNotes,
-  clearGuestNotes,
+  dropGuestNotes,
   createBackup,
   deleteAccount,
   hasRemoteChanges,
@@ -188,14 +188,17 @@ export function useWorkspace(onSaveError: () => void) {
     };
 
     return {
-      /** 로그인 전에 이 브라우저에서 쓴 노트 중 가져올 수 있는 개수 */
-      guestCount: async () => (await readGuestNotes(current.current ?? undefined))?.count ?? 0,
-      /** 로그인 전에 쓴 노트를 계정으로 가져온다. 가져온 개수를 준다. */
-      importGuest: async () => {
-        const added = await readGuestNotes(current.current!);
+      /** 로그인 전에 이 브라우저에서 쓴 노트 중 가져올 수 있는 것. 없으면 null */
+      guestNotes: async () => {
+        const added = await readGuestNotes(current.current ?? undefined);
+        return added && { topics: added.workspace.topics.slice(-added.count), docs: added.docs };
+      },
+      /** 로그인 전에 쓴 노트 중 고른 것을 계정으로 가져온다. 가져온 개수를 준다. */
+      importGuest: async (ids: string[]) => {
+        const added = await readGuestNotes(current.current!, new Set(ids));
         if (!added) return 0;
         await add(added);
-        await clearGuestNotes();
+        await dropGuestNotes(added.workspace, ids);
         return added.count;
       },
       /** 지금 노트 전체를 백업 파일에 담을 모습으로 만든다. */

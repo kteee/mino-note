@@ -8,6 +8,8 @@ import { USAGE_LIMIT, formatBytes } from "../data/usage";
 interface Props {
   onSignOut: () => void;
   onWithdraw: () => void;
+  /** 로그인 전에 쓴 노트를 골라 가져오는 창을 연다 */
+  onGuestNotes: () => void;
   actions: WorkspaceActions;
   /** 가져오기·내보내기 결과를 알린다 */
   onMessage: (message: string) => void;
@@ -17,17 +19,6 @@ const failed = (e: unknown, message: string) =>
   e instanceof Error && e.message === STORAGE_FULL
     ? "저장 공간이 부족하여 가져오지 못했습니다."
     : message;
-
-/** 로그인 전에 이 브라우저에서 쓴 노트를 계정으로 가져오고 결과를 알린다. */
-export async function importGuestNotes(actions: WorkspaceActions, say: (message: string) => void) {
-  try {
-    const count = await actions.importGuest();
-    say(count ? `노트 ${count}개를 가져왔습니다.` : "가져올 노트가 없습니다.");
-  } catch (e) {
-    console.error(e);
-    say(failed(e, "노트를 가져오지 못했습니다."));
-  }
-}
 
 async function exportBackup(actions: WorkspaceActions, say: (message: string) => void) {
   try {
@@ -111,7 +102,7 @@ function Submenu({
 }
 
 /** 사이드바 맨 아래의 로그인한 계정. 누르면 로그아웃, 탈퇴, 정책 문서 메뉴가 위로 펼쳐진다. */
-export function AccountMenu({ onSignOut, onWithdraw, actions, onMessage }: Props) {
+export function AccountMenu({ onSignOut, onWithdraw, onGuestNotes, actions, onMessage }: Props) {
   const [open, setOpen] = useState(false);
   const [contact, setContact] = useState(false);
   /** 펼친 하위 메뉴 */
@@ -129,8 +120,8 @@ export function AccountMenu({ onSignOut, onWithdraw, actions, onMessage }: Props
     if (!open) return;
     let alive = true;
     actions
-      .guestCount()
-      .then((count) => alive && setGuest(count))
+      .guestNotes()
+      .then((found) => alive && setGuest(found?.topics.length ?? 0))
       .catch(() => alive && setGuest(0));
     storedBytes()
       .then((bytes) => alive && setUsed(bytes))
@@ -186,8 +177,8 @@ export function AccountMenu({ onSignOut, onWithdraw, actions, onMessage }: Props
             setOpen={(on) => setSub(on ? "data" : null)}
           >
             {guest > 0 && (
-              <button role="menuitem" onClick={() => void importGuestNotes(actions, onMessage)}>
-                로그인 전 노트 가져오기 ({guest})
+              <button role="menuitem" onClick={onGuestNotes}>
+                브라우저에서 노트 가져오기 ({guest})
               </button>
             )}
             <button role="menuitem" onClick={() => void exportBackup(actions, onMessage)}>

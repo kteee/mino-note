@@ -1,4 +1,15 @@
-import { clear, createStore, del, get, keys, setMany, entries, update } from "idb-keyval";
+import {
+  clear,
+  createStore,
+  del,
+  delMany,
+  get,
+  keys,
+  set,
+  setMany,
+  entries,
+  update,
+} from "idb-keyval";
 import type { Workspace } from "../model/workspace";
 import { GUEST, OWNER_UID } from "../config";
 import { addGuestNotes } from "../model/guestNotes";
@@ -162,10 +173,11 @@ export const STORAGE_FULL = "storage-full";
 /**
  * 로그인 전에 이 브라우저에서 쓴 노트를 계정 노트 뒤에 붙인 모습. 가져올 게 없으면 null.
  * 로그인해도 저절로 옮기지 않는다. 여럿이 쓰는 컴퓨터에서 남이 쓴 노트가 내 계정에 섞이지 않게,
- * 본인이 가져오겠다고 할 때만 옮긴다(addNotes → clearGuestNotes).
+ * 본인이 고른 노트만 옮긴다(addNotes → dropGuestNotes). only를 주면 고른 주제만 붙인다.
  */
 export async function readGuestNotes(
   account: Workspace | undefined,
+  only?: ReadonlySet<string>,
 ): Promise<(Notes & { count: number }) | null> {
   if (!syncing()) return null;
   // 한 번에 통째로 읽는다. 나눠 읽으면 다른 탭이 옮기고 비우는 사이에 트리만 읽혀서,
@@ -177,11 +189,30 @@ export async function readGuestNotes(
   for (const [key, value] of saved) {
     if (key.startsWith(DOC_PREFIX)) guest.docs[key.slice(DOC_PREFIX.length)] = value as unknown[];
   }
-  return addGuestNotes(account, guest, saved.get(SEED_KEY) as Notes | undefined);
+  return addGuestNotes(account, guest, saved.get(SEED_KEY) as Notes | undefined, only);
 }
 
-/** 계정으로 가져온 뒤에 로그인 전 노트를 비운다. 다시 로그아웃하면 예시가 새로 들어간다. */
-export const clearGuestNotes = () => clear(createStore(GUEST_DB, "kv"));
+/**
+ * 계정으로 가져온 주제를 로그인 전 노트에서 뺀다. 고르지 않은 노트는 남겨서 나중에도 가져올 수 있다.
+ * 더 가져올 게 없으면 통째로 비워서, 다시 로그아웃했을 때 예시가 새로 들어가게 한다.
+ */
+export async function dropGuestNotes(account: Workspace, ids: string[]) {
+  const guestStore = createStore(GUEST_DB, "kv");
+  const guest = await get<Workspace>(WORKSPACE_KEY, guestStore);
+  if (!guest) return;
+  const gone = new Set(ids);
+  const topics = guest.topics.filter((t) => !gone.has(t.id));
+  if (topics.length) {
+    const docs = guest.topics
+      .filter((t) => gone.has(t.id))
+      .flatMap((t) => Object.keys(t.nodes).map((id) => DOC_PREFIX + id));
+    const activeId = topics.some((t) => t.id === guest.activeId) ? guest.activeId : topics[0].id;
+    await set(WORKSPACE_KEY, { ...guest, topics, activeId }, guestStore);
+    await delMany(docs, guestStore);
+    if (await readGuestNotes(account)) return;
+  }
+  await clear(guestStore);
+}
 
 /**
  * 노트를 더한 모습(트리 전체와 새로 생긴 문서)을 저장하고 클라우드에 올린다.

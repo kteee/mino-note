@@ -1955,6 +1955,83 @@ button {
   color: var(--text);
 }
 
+/* 로그인 전에 쓴 노트를 골라 가져오는 창 */
+.modal.guest-notes {
+  width: min(420px, 100%);
+}
+
+.guest-notes input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.guest-notes-all {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.guest-notes-list {
+  max-height: min(320px, 50vh);
+  margin: 8px 0 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  list-style: none;
+}
+
+.guest-notes-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.guest-notes-list label:hover {
+  background: var(--hover);
+}
+
+.guest-notes-list svg {
+  flex: none;
+  color: var(--text-soft);
+}
+
+.guest-notes-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.guest-notes-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.guest-notes-name,
+.guest-notes-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guest-notes-preview {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-soft);
+}
+
 .modal-actions .contact-link {
   display: inline-flex;
   align-items: center;
@@ -2916,13 +2993,13 @@ button {
   background: var(--danger);
 }
 
-.account-menu a,
 /* 긴 이름이 두 줄로 꺾이지 않게 칸을 이름만큼 넓힌다. */
 .account-menu-links {
   width: max-content;
   white-space: nowrap;
 }
 
+.account-menu a,
 .account-menu-links a {
   display: flex;
   align-items: center;

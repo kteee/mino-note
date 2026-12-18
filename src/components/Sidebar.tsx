@@ -45,6 +45,8 @@ interface Props {
   /** 주제를 지우고 되돌리기를 띄운다 */
   onDeleteTopic: (id: string) => void;
   onWithdraw: () => void;
+  /** 로그인 전에 쓴 노트를 골라 가져오는 창을 연다 */
+  onGuestNotes: () => void;
   onError: (message: string) => void;
   onCollapse: () => void;
 }
@@ -84,6 +86,7 @@ export function Sidebar({
   onAllDocs,
   onDeleteTopic,
   onWithdraw,
+  onGuestNotes,
   actions,
   onCreated,
   onError,
@@ -584,6 +587,7 @@ export function Sidebar({
               void signOut();
             }}
             onWithdraw={onWithdraw}
+            onGuestNotes={onGuestNotes}
             actions={actions}
             onMessage={onError}
           />
@@ -757,7 +761,7 @@ function NewDocIcon() {
 }
 
 /** 하위 항목이 없는 주제는 문서 한 장, 있으면 트리로 보여 준다. */
-function TopicIcon({ single }: { single: boolean }) {
+export function TopicIcon({ single }: { single: boolean }) {
   return (
     <svg
       className="sidebar-topic-icon"

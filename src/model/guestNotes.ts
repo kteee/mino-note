@@ -33,11 +33,13 @@ function isEmpty(topic: Topic, docs: Notes["docs"]): boolean {
 /**
  * 로그인 없이 쓴 노트를 계정 노트에 더한다. 계정 노트는 하나도 바꾸지 않고 뒤에 붙인다.
  * 손대지 않은 예시, 비어 있는 주제, 이미 옮긴 주제는 뺀다. 옮길 게 없으면 null.
+ * only를 주면 그 가운데 고른 주제만 더한다.
  */
 export function addGuestNotes(
   account: Workspace | undefined,
   guest: Notes,
   seed: Notes | undefined,
+  only?: ReadonlySet<string>,
 ): (Notes & { count: number }) | null {
   const untouched = new Map(
     seed?.workspace.topics.map((t) => [t.id, fingerprint(t, seed.docs)] as const),
@@ -46,6 +48,7 @@ export function addGuestNotes(
   const topics = guest.workspace.topics.filter(
     (t) =>
       !known.has(t.id) &&
+      (!only || only.has(t.id)) &&
       !isEmpty(t, guest.docs) &&
       untouched.get(t.id) !== fingerprint(t, guest.docs),
   );

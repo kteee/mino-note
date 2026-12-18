@@ -358,7 +358,7 @@ describe("로그인 전후", () => {
     const ids = [mine.topics[0].id, w.topics[1].id];
     expect(added.workspace.topics.map((t) => t.id)).toEqual(ids);
     await db.addNotes(added);
-    await db.clearGuestNotes();
+    await db.dropGuestNotes(added.workspace, [w.topics[1].id]);
     await settle();
     expect(cloudWs()?.value.topics.map((t) => t.id)).toEqual(ids);
     expect(fake.docs[w.topics[1].rootId].value).toEqual(para("고침"));
@@ -403,6 +403,47 @@ describe("로그인 전후", () => {
     await expect(db.deleteAccount()).rejects.toThrow();
     expect(fake.steps).toEqual([]);
     expect((await db.loadWorkspace())?.topics[0].id).toBe(w.topics[0].id);
+  });
+
+  it("고른 노트만 가져오고, 고르지 않은 노트는 남겨 둔다", async () => {
+    globalThis.indexedDB = new IDBFactory();
+    let db = await visit();
+    const guest = (await db.loadWorkspace())!;
+    const [mine, other] = notes("내 노트", "남의 노트").topics;
+    await db.saveWorkspace({ ...guest, topics: [...guest.topics, mine, other] });
+    await db.saveDoc(mine.rootId, para("내 글"));
+    await db.saveDoc(other.rootId, para("남의 글"));
+
+    db = await login("a");
+    const w = (await db.loadWorkspace())!;
+    expect((await db.readGuestNotes(w))?.count).toBe(2);
+    const added = (await db.readGuestNotes(w, new Set([mine.id])))!;
+    expect(titles(added.workspace)).toEqual(["MiNo 사용법", "내 노트"]);
+    expect(Object.keys(added.docs)).toEqual([mine.rootId]);
+    await db.addNotes(added);
+    await db.dropGuestNotes(added.workspace, [mine.id]);
+    await settle();
+    expect(titles(fake.workspace?.value)).toEqual(["MiNo 사용법", "내 노트"]);
+    expect(fake.docs[other.rootId]).toBeUndefined();
+
+    // 고르지 않은 노트는 그대로 남아 나중에도 가져올 수 있고, 로그아웃하면 다시 보인다.
+    const rest = (await db.readGuestNotes(added.workspace))!;
+    expect(rest.workspace.topics.slice(-rest.count).map((t) => t.id)).toEqual([other.id]);
+    expect(rest.docs).toEqual({ [other.rootId]: para("남의 글") });
+    db = await visit();
+    const back = (await db.loadWorkspace())!;
+    expect(back.topics.some((t) => t.id === other.id)).toBe(true);
+    expect(back.topics.some((t) => t.id === mine.id)).toBe(false);
+    expect(await db.loadDoc(mine.rootId)).toBeUndefined();
+
+    // 마지막 노트까지 가져오면 로그인 전 노트를 비워서 예시가 새로 들어간다.
+    db = await login("a");
+    const last = (await db.readGuestNotes(await db.loadWorkspace(), new Set([other.id])))!;
+    await db.addNotes(last);
+    await db.dropGuestNotes(last.workspace, [other.id]);
+    expect(await db.readGuestNotes(last.workspace)).toBeNull();
+    db = await visit();
+    expect(titles(await db.loadWorkspace())).toHaveLength(6);
   });
 
   it("손대지 않은 예시나 빈 문서는 가져올 노트로 치지 않는다", async () => {
