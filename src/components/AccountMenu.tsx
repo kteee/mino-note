@@ -101,12 +101,12 @@ function Submenu({
   );
 }
 
-/** 사이드바 맨 아래의 로그인한 계정. 누르면 로그아웃, 탈퇴, 정책 문서 메뉴가 위로 펼쳐진다. */
+/** 사이드바 맨 아래의 로그인한 계정. 누르면 데이터 관리, 정책 문서, 계정(로그아웃·탈퇴) 메뉴가 위로 펼쳐진다. */
 export function AccountMenu({ onSignOut, onWithdraw, onGuestNotes, actions, onMessage }: Props) {
   const [open, setOpen] = useState(false);
   const [contact, setContact] = useState(false);
   /** 펼친 하위 메뉴 */
-  const [sub, setSub] = useState<"data" | "links" | null>(null);
+  const [sub, setSub] = useState<"data" | "links" | "account" | null>(null);
   /** 로그인 전에 이 브라우저에서 쓴 노트 중 가져올 수 있는 개수 */
   const [guest, setGuest] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -172,6 +172,18 @@ export function AccountMenu({ onSignOut, onWithdraw, onGuestNotes, actions, onMe
           {used !== null && <div className="context-menu-line" />}
           {/* 자주 쓰지 않는 것은 한 칸에 묶고, 올리거나 누르면 옆에 펼친다. */}
           <Submenu
+            label="계정"
+            open={sub === "account"}
+            setOpen={(on) => setSub(on ? "account" : null)}
+          >
+            <button role="menuitem" onClick={onSignOut}>
+              로그아웃
+            </button>
+            <button role="menuitem" className="danger" onClick={onWithdraw}>
+              회원 탈퇴
+            </button>
+          </Submenu>
+          <Submenu
             label="데이터 관리"
             open={sub === "data"}
             setOpen={(on) => setSub(on ? "data" : null)}
@@ -203,12 +215,6 @@ export function AccountMenu({ onSignOut, onWithdraw, onGuestNotes, actions, onMe
               문의하기
             </button>
           </Submenu>
-          <button role="menuitem" onClick={onSignOut}>
-            로그아웃
-          </button>
-          <button role="menuitem" className="danger" onClick={onWithdraw}>
-            회원 탈퇴
-          </button>
         </div>
       )}
       <button
