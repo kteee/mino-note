@@ -2161,12 +2161,6 @@ button {
   text-align: center;
 }
 
-.join-note {
-  padding-top: 4px;
-  font-size: 13px;
-  color: var(--text-faint);
-}
-
 .join-cancel {
   position: absolute;
   top: 12px;

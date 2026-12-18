@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 interface Props {
-  /** 처음 가입하는 계정인지. 아니면 쓰던 계정이 약관에 다시 동의하는 것이다. */
+  /** 처음 가입하는 계정인지. 아니면 동의한 기록이 없는 쓰던 계정이 약관에 동의하는 것이다. */
   joining: boolean;
   onAgree: () => void;
   onCancel: () => void;
@@ -28,7 +28,6 @@ export function JoinScreen({ joining, onAgree, onCancel }: Props) {
           MiNo
         </div>
         <h1>{joining ? "회원가입" : "이용약관 동의"}</h1>
-        {!joining && <p className="join-note">이용약관이 변경되어 재동의가 필요합니다.</p>}
         <div className="join-checks">
           <label>
             <input type="checkbox" checked={over14} onChange={(e) => setOver14(e.target.checked)} />
