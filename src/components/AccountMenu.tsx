@@ -6,10 +6,12 @@ import { accountEmail } from "../data/firebase";
 import { USAGE_LIMIT, formatBytes } from "../data/usage";
 
 interface Props {
-  onSignOut: () => void;
-  onWithdraw: () => void;
+  /** 로그인하지 않은 방문자일 때만 준다. 있으면 계정 대신 로그인 칸을 보여 준다. */
+  onSignIn?: () => void;
+  onSignOut?: () => void;
+  onWithdraw?: () => void;
   /** 로그인 전에 쓴 노트를 골라 가져오는 창을 연다 */
-  onGuestNotes: () => void;
+  onGuestNotes?: () => void;
   actions: WorkspaceActions;
   /** 가져오기·내보내기 결과를 알린다 */
   onMessage: (message: string) => void;
@@ -101,8 +103,19 @@ function Submenu({
   );
 }
 
-/** 사이드바 맨 아래의 로그인한 계정. 누르면 데이터 관리, 정책 문서, 계정(로그아웃·탈퇴) 메뉴가 위로 펼쳐진다. */
-export function AccountMenu({ onSignOut, onWithdraw, onGuestNotes, actions, onMessage }: Props) {
+/**
+ * 사이드바 맨 아래의 계정 칸. 누르면 데이터 관리, 정책 문서, 계정(로그아웃·탈퇴) 메뉴가 위로 펼쳐진다.
+ * 로그인하지 않은 방문자에게는 같은 자리에 로그인과 데이터 관리, 정책 문서를 보여 준다.
+ */
+export function AccountMenu({
+  onSignIn,
+  onSignOut,
+  onWithdraw,
+  onGuestNotes,
+  actions,
+  onMessage,
+}: Props) {
+  const visitor = Boolean(onSignIn);
   const [open, setOpen] = useState(false);
   const [contact, setContact] = useState(false);
   /** 펼친 하위 메뉴 */
@@ -117,7 +130,7 @@ export function AccountMenu({ onSignOut, onWithdraw, onGuestNotes, actions, onMe
   // 메뉴를 열 때마다 다시 잰다.
   useEffect(() => {
     setSub(null);
-    if (!open) return;
+    if (!open || visitor) return;
     let alive = true;
     actions
       .guestNotes()
@@ -129,7 +142,7 @@ export function AccountMenu({ onSignOut, onWithdraw, onGuestNotes, actions, onMe
     return () => {
       alive = false;
     };
-  }, [open, actions]);
+  }, [open, actions, visitor]);
 
   useEffect(() => {
     if (!open) return;
@@ -149,7 +162,12 @@ export function AccountMenu({ onSignOut, onWithdraw, onGuestNotes, actions, onMe
     <div className="account" ref={ref}>
       {open && (
         <div className="context-menu account-menu" role="menu" onClick={() => setOpen(false)}>
-          {used !== null && (
+          {visitor && (
+            <button role="menuitem" onClick={onSignIn}>
+              로그인
+            </button>
+          )}
+          {!visitor && used !== null && (
             <div className="account-usage" onClick={(e) => e.stopPropagation()}>
               <div className="account-usage-text">
                 <span>저장 공간</span>
@@ -169,20 +187,22 @@ export function AccountMenu({ onSignOut, onWithdraw, onGuestNotes, actions, onMe
               </div>
             </div>
           )}
-          {used !== null && <div className="context-menu-line" />}
+          {!visitor && used !== null && <div className="context-menu-line" />}
           {/* 자주 쓰지 않는 것은 한 칸에 묶고, 올리거나 누르면 옆에 펼친다. */}
-          <Submenu
-            label="계정"
-            open={sub === "account"}
-            setOpen={(on) => setSub(on ? "account" : null)}
-          >
-            <button role="menuitem" onClick={onSignOut}>
-              로그아웃
-            </button>
-            <button role="menuitem" className="danger" onClick={onWithdraw}>
-              회원 탈퇴
-            </button>
-          </Submenu>
+          {!visitor && (
+            <Submenu
+              label="계정"
+              open={sub === "account"}
+              setOpen={(on) => setSub(on ? "account" : null)}
+            >
+              <button role="menuitem" onClick={onSignOut}>
+                로그아웃
+              </button>
+              <button role="menuitem" className="danger" onClick={onWithdraw}>
+                회원 탈퇴
+              </button>
+            </Submenu>
+          )}
           <Submenu
             label="데이터 관리"
             open={sub === "data"}
@@ -222,15 +242,47 @@ export function AccountMenu({ onSignOut, onWithdraw, onGuestNotes, actions, onMe
       )}
       <button
         className={`account-button ${open ? "open" : ""}`}
-        aria-label={`내 계정 ${email}`}
+        aria-label={visitor ? "게스트" : `내 계정 ${email}`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <span className="account-initial" aria-hidden="true">
-          {email.slice(0, 1).toUpperCase()}
-        </span>
-        <span className="account-email">{email}</span>
+        {visitor ? (
+          <>
+            <span className="account-initial account-visitor" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor">
+                <circle cx="8" cy="5.6" r="2.6" strokeWidth="1.4" />
+                <path
+                  d="M3 13.4c.6-2.3 2.6-3.6 5-3.6s4.400 1.300 5 3.600"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
+            <span className="account-email">게스트</span>
+          </>
+        ) : (
+          <>
+            <span className="account-initial" aria-hidden="true">
+              {email.slice(0, 1).toUpperCase()}
+            </span>
+            <span className="account-email">{email}</span>
+          </>
+        )}
+        <svg
+          className="account-chevron"
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3.5 4.5 6 2l2.5 2.5M3.5 7.5 6 10l2.5-2.500" />
+        </svg>
       </button>
       <input
         ref={fileRef}

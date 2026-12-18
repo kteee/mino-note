@@ -150,10 +150,23 @@ const SEED_KEY = "seed";
 /** 개발 모드는 두 번 불러서, 예시를 두 벌 만들지 않게 한 번만 읽는다. */
 let guestLoad: Promise<Workspace> | undefined;
 
+let introId: string | undefined;
+
+/** 이번에 처음 채운 사용법에서 펼쳐 둘 소개 문서. 전에 채워 둔 노트를 열 때는 없다. */
+export function introDoc(): string | undefined {
+  return introId;
+}
+
+/** 이 브라우저에 로그인 없이 쓰던 노트(예시 포함)가 이미 있는지. 없으면 처음 온 방문자다. */
+export async function hasGuestNotes(): Promise<boolean> {
+  return Boolean(await get<Workspace>(WORKSPACE_KEY, store));
+}
+
 async function loadGuest(): Promise<Workspace> {
   const saved = await get<Workspace>(WORKSPACE_KEY, store);
   if (saved) return saved;
   const sample = createSample();
+  introId = sample.introId;
   await setMany(
     [
       [WORKSPACE_KEY, sample.workspace],
@@ -540,6 +553,7 @@ async function loadCloud(): Promise<Workspace | undefined> {
   // 트리만 잃은 계정일 수 있어서 넣지 않는다(새 트리가 생기면 남은 문서가 정리될 수 있다).
   if (local || cw || Object.keys(remote.docs).length) return workspace;
   const guide = createGuide();
+  introId = guide.introId;
   await addNotes(guide);
   return guide.workspace;
 }

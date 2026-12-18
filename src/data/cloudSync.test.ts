@@ -25,6 +25,26 @@ const fake = {
   steps: [] as string[],
 };
 
+// 처음 넣어 주는 노트가 여러 개인 경우까지 보려고, 방문자의 사용법 뒤에 시험용 문서 다섯을 더한다.
+vi.mock("../model/sample", async (original) => {
+  const real = await original<typeof import("../model/sample")>();
+  return {
+    ...real,
+    createSample: () => {
+      const seed = real.createGuide();
+      const extra = [1, 2, 3, 4, 5].map((n) => tree.createTopic(`예시 ${n}`));
+      return {
+        ...seed,
+        workspace: { ...seed.workspace, topics: [...seed.workspace.topics, ...extra] },
+        docs: {
+          ...seed.docs,
+          ...Object.fromEntries(extra.map((t) => [t.rootId, [{ type: "paragraph" }]])),
+        },
+      };
+    },
+  };
+});
+
 vi.mock("./firebase", () => ({
   CLOUD: true,
   deleteLogin: async () => {
@@ -484,8 +504,9 @@ describe("로그인 전후", () => {
     await settle();
     expect(titles(fake.workspace?.value)).toEqual(["MiNo 사용법"]);
     // 예시가 없으니 예시를 보라는 안내는 빠진다.
-    expect(JSON.stringify(Object.values(fake.docs)[0].value)).not.toContain("마련된 예시");
-    expect(Object.keys(fake.docs)).toHaveLength(1);
+    expect(JSON.stringify(Object.values(fake.docs))).not.toContain("마련된 예시");
+    // 사용법 마인드맵의 항목마다 문서가 하나씩 있다.
+    expect(Object.keys(fake.docs)).toHaveLength(7);
 
     globalThis.indexedDB = new IDBFactory();
     fake.workspace = null;

@@ -24,7 +24,6 @@ import type { WorkspaceActions } from "../data/useWorkspace";
 import { GUEST } from "../config";
 import { CLOUD, signIn, signOut } from "../data/firebase";
 import { AccountMenu } from "./AccountMenu";
-import { ContactModal } from "./ContactModal";
 import { GroupNameModal } from "./GroupNameModal";
 import { DocShape, MindmapShape, NewDocShape } from "./ViewIcons";
 import { PanelIcon } from "./SidebarIcon";
@@ -578,7 +577,7 @@ export function Sidebar({
         </div>
       )}
       {GUEST ? (
-        <GuestFoot onError={onError} />
+        <GuestFoot actions={actions} onError={onError} />
       ) : (
         CLOUD && (
           <AccountMenu
@@ -597,8 +596,14 @@ export function Sidebar({
   );
 }
 
-/** 로그인하지 않은 방문자에게 어디에 저장되는지 알려 준다. 로그인하면 AuthGate가 계정 노트를 연다. */
-function GuestFoot({ onError }: { onError: (message: string) => void }) {
+/** 로그인하지 않은 방문자의 계정 칸. 로그인하면 AuthGate가 계정 노트를 연다. */
+function GuestFoot({
+  actions,
+  onError,
+}: {
+  actions: WorkspaceActions;
+  onError: (message: string) => void;
+}) {
   const login = () =>
     signIn().catch((e: { code?: string }) => {
       if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request")
@@ -606,52 +611,9 @@ function GuestFoot({ onError }: { onError: (message: string) => void }) {
       onError("로그인하지 못했습니다. 다시 시도해 주세요.");
     });
   return (
-    <div className="sidebar-foot guest-foot">
-      <p className="guest-title">
-        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" strokeWidth="1.4" />
-          <path d="M8 4.7v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          <circle cx="8" cy="11.1" r="0.9" fill="currentColor" />
-        </svg>
-        현재 로그인 없이 이용 중입니다.
-      </p>
-      <p className="guest-note">
-        작성한 노트는 현재 브라우저에만 저장되며, 브라우저 데이터 삭제 시 함께 삭제됩니다.
-        로그인하시면 노트를 계정에 저장하실 수 있습니다.
-      </p>
-      <button className="guest-login" onClick={login}>
-        로그인
-      </button>
-      <PolicyLinks />
+    <div className="guest-foot">
+      <AccountMenu onSignIn={login} actions={actions} onMessage={onError} />
     </div>
-  );
-}
-
-/** 이용약관, 개인정보 처리방침, 공지사항. 쓰던 노트를 벗어나지 않게 새 탭으로 연다. */
-function PolicyLinks() {
-  const [contact, setContact] = useState(false);
-  return (
-    <p className="policy-links">
-      <a className="policy-main" href="/privacy" target="_blank" rel="noreferrer">
-        개인정보 처리방침
-      </a>
-      <a href="/terms" target="_blank" rel="noreferrer">
-        이용약관
-      </a>
-      <a href="/notice" target="_blank" rel="noreferrer">
-        공지사항
-      </a>
-      <a
-        href="#"
-        onClick={(e) => {
-          e.preventDefault();
-          setContact(true);
-        }}
-      >
-        문의하기
-      </a>
-      {contact && <ContactModal onClose={() => setContact(false)} />}
-    </p>
   );
 }
 

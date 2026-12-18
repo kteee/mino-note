@@ -1,12 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { addGuestNotes } from "./guestNotes";
-import { createSample } from "./sample";
+import { createGuide, type Notes } from "./sample";
 import * as tree from "./tree";
 import type { Workspace } from "./workspace";
 
 const para = (text: string) => [
   { type: "paragraph", content: [{ type: "text", text, styles: {} }] },
 ];
+
+/** 처음 넣어 주는 노트가 여러 개인 경우까지 보려고, 사용법 뒤에 시험용 주제 둘을 더한다. */
+function createSample(): Notes {
+  const seed = createGuide();
+  const group = { id: crypto.randomUUID(), name: "예시" };
+  const extra = ["제주도 여행 계획", "레시피"].map((title) => {
+    const topic = tree.createTopic(title, "mindmap");
+    return { ...tree.addChild(topic, topic.rootId).topic, groupId: group.id };
+  });
+  return {
+    ...seed,
+    workspace: {
+      ...seed.workspace,
+      topics: [...seed.workspace.topics, ...extra],
+      groups: [group],
+    },
+  };
+}
 
 function account(): Workspace {
   const t = tree.createTopic("내 노트");

@@ -8,12 +8,14 @@ import {
   type ReactNode,
 } from "react";
 import { useWorkspace } from "./data/useWorkspace";
-import { loadDoc, onCloudError, SAVE_ERROR, saveDoc } from "./data/db";
+import { loadDoc, onCloudError, SAVE_ERROR, saveDoc, introDoc } from "./data/db";
 import { isSingle, type TopicKind } from "./model/tree";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { WithdrawModal } from "./components/WithdrawModal";
 import { GuestNotesModal } from "./components/GuestNotesModal";
+import { GuestCautionModal } from "./components/GuestCautionModal";
 import { NoticeModal } from "./components/NoticeModal";
+import { cautionPending, markWelcomed } from "./data/welcome";
 import { GUEST } from "./config";
 import { markNoticesSeen, unseenNotices, type Notice } from "./model/notices";
 import { AllDocs } from "./components/AllDocs";
@@ -187,6 +189,25 @@ export function App() {
   useEffect(() => {
     if (loaded && !GUEST) setNotices(unseenNotices());
   }, [loaded]);
+  // 처음 채운 사용법은 마인드맵 옆에 소개 문서를 펼친 채로 보여 준다. 마인드맵이 좁아진 칸에 맞춰
+  // 자리를 잡도록, 그리기 전에 문서 칸부터 연다.
+  const [introShown, setIntroShown] = useState(false);
+  if (loaded && !introShown) {
+    setIntroShown(true);
+    const intro = introDoc();
+    if (intro) {
+      setDocId(intro);
+      setDocOpen(true);
+    }
+  }
+
+  // 로그인 없이 처음 시작하면 노트가 이 브라우저에만 저장된다는 점을 한 번 알린다.
+  const [caution, setCaution] = useState(() => GUEST && cautionPending());
+  const closeCaution = useCallback(() => {
+    markWelcomed();
+    setCaution(false);
+  }, []);
+
   const closeNotices = useCallback(() => {
     setNotices((shown) => {
       markNoticesSeen(shown);
@@ -511,6 +532,7 @@ export function App() {
         />
       )}
       {withdrawing && <WithdrawModal onWithdraw={actions.deleteAccount} onClose={closeWithdraw} />}
+      {caution && <GuestCautionModal onClose={closeCaution} />}
       {notices.length > 0 && <NoticeModal notices={notices} onClose={closeNotices} />}
       {guestNotes && (
         <GuestNotesModal actions={actions} onMessage={showError} onClose={closeGuestNotes} />
