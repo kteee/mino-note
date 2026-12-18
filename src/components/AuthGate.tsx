@@ -1,69 +1,63 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { User } from "firebase/auth";
-import { CLOUD, signIn, signOut, watchUser } from "../data/firebase";
-import { fetchSavedAt } from "../data/cloud";
+import { enterGuestMode } from "../config";
+import { agree, checkConsent } from "../data/consent";
+import { openStore } from "../data/db";
+import { CLOUD, deleteLogin, pinAccount, signOut, watchUser } from "../data/firebase";
+import { JoinScreen } from "./JoinScreen";
 
-type State =
-  | { kind: "loading" }
-  | { kind: "signedOut"; error?: string }
-  | { kind: "denied"; user: User }
-  | { kind: "ready" };
+const JUST_JOINED_MS = 60 * 60 * 1000;
 
-/** 클라우드 저장을 쓸 때는 로그인한 뒤에만 노트를 연다. */
+/**
+ * 클라우드 저장을 쓸 때, 로그인했으면 그 계정의 노트를 열고 아니면 예시 노트를 연다.
+ * 처음 한 번만 정하고, 로그인·로그아웃하거나 다른 탭에서 계정이 바뀌면 페이지를 새로 불러온다.
+ * 처음 가입하는 계정은 나이와 약관을 확인한 다음에 노트를 열고 저장하기 시작한다.
+ */
 export function AuthGate({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>({ kind: CLOUD ? "loading" : "ready" });
+  const [ready, setReady] = useState(!CLOUD);
+  const [asking, setAsking] = useState<{ account: string; joining: boolean } | null>(null);
 
   useEffect(() => {
     if (!CLOUD) return;
-    return watchUser(async (user) => {
-      if (!user) return setState({ kind: "signedOut" });
-      try {
-        await fetchSavedAt();
-        setState({ kind: "ready" });
-      } catch (e) {
-        // 보안 규칙에 등록되지 않은 계정. 인터넷이 끊긴 거면 이 기기에 있는 노트로 연다.
-        if ((e as { code?: string }).code === "permission-denied") setState({ kind: "denied", user });
-        else setState({ kind: "ready" });
+    let opened: string | null | undefined;
+    return watchUser((user) => {
+      const id = user?.uid ?? null;
+      if (opened !== undefined) {
+        if (id !== opened) window.location.reload();
+        return;
       }
+      opened = id;
+      if (!user) {
+        enterGuestMode();
+        openStore(null);
+        setReady(true);
+        return;
+      }
+      pinAccount(user.uid);
+      openStore(user.uid);
+      void checkConsent(user.uid).then((state) => {
+        if (state === "ok") return setReady(true);
+        const created = Date.parse(user.metadata.creationTime ?? "");
+        const joining = state === "join" && Date.now() - created < JUST_JOINED_MS;
+        setAsking({ account: user.uid, joining });
+      });
     });
   }, []);
 
-  if (state.kind === "ready") return <>{children}</>;
-  if (state.kind === "loading") return null;
+  if (ready) return <>{children}</>;
+  if (!asking) return null;
+  const { account, joining } = asking;
   return (
-    <div className="auth">
-      <div className="auth-card">
-        <h1 className="auth-title">트리로그</h1>
-        {state.kind === "signedOut" ? (
-          <>
-            <p className="auth-text">구글 계정으로 로그인하면 어느 기기에서든 같은 노트를 볼 수 있어요.</p>
-            <button
-              className="auth-button"
-              onClick={() =>
-                signIn().catch((e: { code?: string }) => {
-                  if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") return;
-                  setState({ kind: "signedOut", error: "로그인하지 못했어요. 다시 해 주세요." });
-                })
-              }
-            >
-              Google로 로그인
-            </button>
-            {state.error && <p className="auth-error">{state.error}</p>}
-          </>
-        ) : (
-          <>
-            <p className="auth-text">
-              이 계정({state.user.email})은 아직 이 노트를 쓸 수 있게 등록되지 않았어요.
-            </p>
-            <p className="auth-text">
-              계정 ID: <code className="auth-uid">{state.user.uid}</code>
-            </p>
-            <button className="auth-button" onClick={() => signOut()}>
-              다른 계정으로 로그인
-            </button>
-          </>
-        )}
-      </div>
-    </div>
+    <JoinScreen
+      joining={joining}
+      onCancel={() => {
+        // 가입하지 않았으면 방금 만들어진 계정 정보도 남기지 않는다.
+        if (joining) void deleteLogin().catch(() => signOut());
+        else void signOut();
+      }}
+      onAgree={() => {
+        agree(account).catch((e) => console.error("[consent]", e));
+        setReady(true);
+      }}
+    />
   );
 }
