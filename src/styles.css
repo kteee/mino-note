@@ -2306,6 +2306,25 @@ button {
   border-top: 1px solid var(--line);
 }
 
+/* 공지사항은 내용이 짧아도 아래 링크가 화면 맨 밑에 놓이게 한다. */
+.policy-notice main {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding-bottom: 32px;
+}
+
+.policy-notice .notice-list {
+  flex: 1;
+  margin-bottom: 48px;
+}
+
+.policy-notice .policy-other {
+  margin-top: 0;
+  font-size: 14px;
+}
+
 .notice-list article {
   padding: 20px 0;
   border-bottom: 1px solid var(--line);

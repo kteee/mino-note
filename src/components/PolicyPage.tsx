@@ -22,7 +22,7 @@ export function PolicyPage({ kind }: { kind: Kind }) {
     document.title = `${TITLES[kind]} - MiNo`;
   }, [kind]);
   return (
-    <div className="policy">
+    <div className={kind === "notice" ? "policy policy-notice" : "policy"}>
       <main>
         <a className="policy-home" href="/">
           MiNo
