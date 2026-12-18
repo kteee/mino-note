@@ -2921,7 +2921,7 @@ button {
 .account-button {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   padding: 6px 8px;
   border-radius: 8px;
@@ -2936,11 +2936,11 @@ button {
 .account-initial {
   display: grid;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   place-items: center;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: #ffffff;
   background: var(--accent);
@@ -2949,7 +2949,7 @@ button {
 .account-email {
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
