@@ -627,7 +627,7 @@ function GuestFoot({ onError }: { onError: (message: string) => void }) {
   );
 }
 
-/** 이용약관과 개인정보 처리방침. 쓰던 노트를 벗어나지 않게 새 탭으로 연다. */
+/** 이용약관, 개인정보 처리방침, 공지사항. 쓰던 노트를 벗어나지 않게 새 탭으로 연다. */
 function PolicyLinks() {
   const [contact, setContact] = useState(false);
   return (
@@ -637,6 +637,9 @@ function PolicyLinks() {
       </a>
       <a href="/terms" target="_blank" rel="noreferrer">
         이용약관
+      </a>
+      <a href="/notice" target="_blank" rel="noreferrer">
+        공지사항
       </a>
       <a
         href="#"

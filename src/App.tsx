@@ -13,6 +13,9 @@ import { isSingle, type TopicKind } from "./model/tree";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { WithdrawModal } from "./components/WithdrawModal";
 import { GuestNotesModal } from "./components/GuestNotesModal";
+import { NoticeModal } from "./components/NoticeModal";
+import { GUEST } from "./config";
+import { markNoticesSeen, unseenNotices, type Notice } from "./model/notices";
 import { AllDocs } from "./components/AllDocs";
 import { DocBar } from "./components/DocBar";
 import { DocPane } from "./components/DocPane";
@@ -179,6 +182,17 @@ export function App() {
   // 로그인하기 전에 이 브라우저에서 쓴 노트가 있으면 가져올지 묻는다. 창을 연 동안 한 번만 묻고,
   // 그 뒤로는 계정 메뉴의 '데이터 관리'에서 가져온다.
   const loaded = workspace !== null;
+  // 새 공지는 로그인한 이용자에게 창으로 한 번 알린다. 지난 공지는 계정 메뉴의 공지사항에서 본다.
+  const [notices, setNotices] = useState<Notice[]>([]);
+  useEffect(() => {
+    if (loaded && !GUEST) setNotices(unseenNotices());
+  }, [loaded]);
+  const closeNotices = useCallback(() => {
+    setNotices((shown) => {
+      markNoticesSeen(shown);
+      return [];
+    });
+  }, []);
   useEffect(() => {
     if (!loaded || sessionStorage.getItem(GUEST_ASKED_KEY)) return;
     let alive = true;
@@ -497,6 +511,7 @@ export function App() {
         />
       )}
       {withdrawing && <WithdrawModal onWithdraw={actions.deleteAccount} onClose={closeWithdraw} />}
+      {notices.length > 0 && <NoticeModal notices={notices} onClose={closeNotices} />}
       {guestNotes && (
         <GuestNotesModal actions={actions} onMessage={showError} onClose={closeGuestNotes} />
       )}

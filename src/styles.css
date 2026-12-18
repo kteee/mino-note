@@ -1956,6 +1956,46 @@ button {
 }
 
 /* 로그인 전에 쓴 노트를 골라 가져오는 창 */
+.modal.notice-modal {
+  width: min(440px, 100%);
+}
+
+.notice-modal-list {
+  max-height: min(50vh, 360px);
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.notice-modal-list article + article {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.notice-modal-list h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.notice-modal-list .notice-date {
+  margin: 2px 0 8px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.notice-modal-list p {
+  margin: 6px 0 0;
+  color: var(--text-soft);
+}
+
+.notice-modal .modal-actions {
+  margin-top: 18px;
+}
+
 .modal.guest-notes {
   width: min(420px, 100%);
 }
@@ -2258,9 +2298,31 @@ button {
 }
 
 .policy .policy-other {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   margin-top: 48px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+
+.notice-list article {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.notice-list article:last-child {
+  border-bottom: 0;
+}
+
+.notice-list h2 {
+  margin: 0;
+}
+
+.notice-list .notice-date {
+  margin: 2px 0 10px;
+  font-size: 13px;
+  color: var(--text-soft);
 }
 
 .policy-table {

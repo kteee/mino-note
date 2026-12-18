@@ -1,20 +1,20 @@
 import { useEffect, type ReactNode } from "react";
 import { CONTACT_EMAIL, TERMS_VERSION } from "../config";
+import { koreanDate, NOTICES } from "../model/notices";
 
-type Kind = "terms" | "privacy";
+type Kind = "terms" | "privacy" | "notice";
 
-const TITLES: Record<Kind, string> = { terms: "이용약관", privacy: "개인정보 처리방침" };
-const PRIVACY_VERSION = "2026-12-17";
-
-const koreanDate = (version: string) => {
-  const [y, m, d] = version.split("-").map(Number);
-  return `${y}년 ${m}월 ${d}일`;
+const TITLES: Record<Kind, string> = {
+  terms: "이용약관",
+  privacy: "개인정보 처리방침",
+  notice: "공지사항",
 };
+const PRIVACY_VERSION = "2026-12-17";
 
 /** 주소가 정책 문서면 어느 문서인지. 로그인하지 않아도, 노트를 열지 않고 볼 수 있다. */
 export function policyAt(path: string): Kind | null {
   const name = path.replace(/^\/|\/$/g, "");
-  return name === "terms" || name === "privacy" ? name : null;
+  return name === "terms" || name === "privacy" || name === "notice" ? name : null;
 }
 
 export function PolicyPage({ kind }: { kind: Kind }) {
@@ -28,18 +28,36 @@ export function PolicyPage({ kind }: { kind: Kind }) {
           MiNo
         </a>
         <h1>{TITLES[kind]}</h1>
-        <p className="policy-date">
-          시행일: {koreanDate(kind === "terms" ? TERMS_VERSION : PRIVACY_VERSION)}
-        </p>
-        {kind === "terms" ? <Terms /> : <Privacy />}
+        {kind !== "notice" && (
+          <p className="policy-date">
+            시행일: {koreanDate(kind === "terms" ? TERMS_VERSION : PRIVACY_VERSION)}
+          </p>
+        )}
+        {kind === "terms" ? <Terms /> : kind === "privacy" ? <Privacy /> : <Notices />}
         <p className="policy-other">
-          {kind === "terms" ? (
-            <a href="/privacy">개인정보 처리방침</a>
-          ) : (
-            <a href="/terms">이용약관</a>
-          )}
+          {(["notice", "privacy", "terms"] as const)
+            .filter((other) => other !== kind)
+            .map((other) => (
+              <a key={other} href={`/${other}`}>
+                {TITLES[other]}
+              </a>
+            ))}
         </p>
       </main>
+    </div>
+  );
+}
+
+function Notices() {
+  return (
+    <div className="notice-list">
+      {NOTICES.map((notice) => (
+        <article key={notice.id}>
+          <h2>{notice.title}</h2>
+          <p className="notice-date">{koreanDate(notice.date)}</p>
+          {notice.body}
+        </article>
+      ))}
     </div>
   );
 }
@@ -102,12 +120,13 @@ function Terms() {
           <li>운영자는 이용자가 약관의 내용을 쉽게 확인할 수 있도록 서비스 화면에 게시합니다.</li>
           <li>이용자가 최초 로그인 시 이 약관에 동의하면 약관의 효력이 발생합니다.</li>
           <li>
-            약관을 변경하는 경우 변경 내용, 변경 사유 및 시행일을 시행 7일 전부터 이 페이지에
+            약관을 변경하는 경우 변경 내용, 변경 사유 및 시행일을 시행 7일 전부터 공지사항에
             공지합니다. 이용자에게 불리하거나 중요한 변경은 시행 30일 전부터 공지합니다.
           </li>
           <li>
-            변경된 약관이 시행되면 로그인한 이용자에게 다시 동의를 받습니다. 동의하지 않는 이용자는
-            서비스 이용을 중단하거나 회원 탈퇴를 할 수 있습니다.
+            이용자에게 불리하거나 중요한 변경은 시행 후 로그인한 이용자에게 다시 동의를 받습니다. 그
+            밖의 변경은 공지한 시행일 이후 서비스를 계속 이용하면 변경된 약관에 동의한 것으로
+            봅니다. 동의하지 않는 이용자는 서비스 이용을 중단하거나 회원 탈퇴를 할 수 있습니다.
           </li>
         </ul>
       </Section>
@@ -439,7 +458,7 @@ function Privacy() {
       </Section>
       <Section title="12. 처리방침의 변경">
         <p>
-          처리방침을 변경하는 경우 시행 7일 전부터 이 페이지에 알립니다. 이용자의 권리에 중요한
+          처리방침을 변경하는 경우 시행 7일 전부터 공지사항에 알립니다. 이용자의 권리에 중요한
           변경은 시행 30일 전부터 알립니다.
         </p>
       </Section>

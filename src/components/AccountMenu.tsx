@@ -205,6 +205,9 @@ export function AccountMenu({ onSignOut, onWithdraw, onGuestNotes, actions, onMe
             open={sub === "links"}
             setOpen={(on) => setSub(on ? "links" : null)}
           >
+            <a role="menuitem" href="/notice" target="_blank" rel="noreferrer">
+              공지사항
+            </a>
             <a role="menuitem" href="/privacy" target="_blank" rel="noreferrer">
               개인정보 처리방침
             </a>
