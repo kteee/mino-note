@@ -38,7 +38,7 @@ function NodeLinkView({ nodeId }: { nodeId: string }) {
   return (
     <span
       className={`node-link ${title === null ? "missing" : ""}`}
-      title={title === null ? "지워진 항목이에요" : "이 항목 문서로 이동"}
+      data-tip={title === null ? "지워진 항목입니다" : "이 항목 문서로 이동"}
       onClick={(e) => {
         e.preventDefault();
         if (title !== null) open(nodeId);

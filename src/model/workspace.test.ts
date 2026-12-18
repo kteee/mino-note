@@ -6,7 +6,9 @@ import {
   moveTopic,
   normalizeGroups,
   removeGroup,
+  sectionOrder,
   topicsIn,
+  UNGROUPED,
   type Workspace,
 } from "./workspace";
 
@@ -66,6 +68,17 @@ describe("그룹", () => {
     const { w, g1, g2 } = sample();
     expect(moveGroup(w, g2, g1).groups.map((g) => g.id)).toEqual([g2, g1]);
     expect(moveGroup(w, g1, null).groups.map((g) => g.id)).toEqual([g2, g1]);
+  });
+
+  it("'그룹 없음' 칸도 그룹들 사이로 옮길 수 있다", () => {
+    const { w, g1, g2 } = sample();
+    expect(sectionOrder(w)).toEqual([UNGROUPED, g1, g2]);
+    const moved = moveGroup(w, UNGROUPED, g2);
+    expect(sectionOrder(moved)).toEqual([g1, UNGROUPED, g2]);
+    expect(sectionOrder(moveGroup(moved, g2, g1))).toEqual([g2, g1, UNGROUPED]);
+    expect(sectionOrder(moveGroup(moved, UNGROUPED, null))).toEqual([g1, g2, UNGROUPED]);
+    // 앞쪽 그룹을 지워도 '그룹 없음' 칸 자리는 그대로 이어진다.
+    expect(sectionOrder(removeGroup(moved, g1))).toEqual([UNGROUPED, g2]);
   });
 
   it("그룹이 없던 데이터와 사라진 그룹을 가리키는 주제를 바로잡는다", () => {

@@ -1,48 +1,57 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 import { outlineOrder, type Topic } from "../model/tree";
 import { NodeLinkContext } from "./NodeLink";
 import { DocProperties } from "./Status";
-import { DocKeywords } from "./Keywords";
 import type { WorkspaceActions } from "../data/useWorkspace";
 import { DocEditor, type EditorHandle } from "./DocEditor";
 import { useAutoHeight } from "./useAutoHeight";
-import { READ_ONLY } from "../config";
 
 interface Props {
   topic: Topic;
+  /** 보여 줄 문서의 항목 */
+  nodeId: string;
+  /** 문서 안에서 다른 항목으로 가는 링크를 눌렀을 때 */
+  onGoTo: (id: string) => void;
   actions: WorkspaceActions;
   onError: (message: string) => void;
   /** 새 주제를 만들었을 때처럼 이 항목의 제목을 바로 고치기 시작할 항목 */
   /** 속성 칸을 펼칠지(문서 위 '속성' 버튼) */
   propsOpen: boolean;
   onToggleProps: () => void;
-  /** 키워드 칸을 펼칠지. 속성 칸처럼 모든 문서에 똑같이 적용된다. */
-  keywordsOpen: boolean;
-  onKeywordsOpen: (open: boolean) => void;
+  /** 문서 맨 아래 하위 항목 목록을 보일지 */
+  childrenOpen: boolean;
+  onToggleChildren: () => void;
   /** 바깥(⋯ 메뉴의 HTML로 저장)에서도 편집기를 쓸 수 있게 받는다. */
   handle: EditorHandle;
+  discard: RefObject<(() => void) | null>;
+  /** 바뀌면 본문을 저장소에서 다시 읽는다(문서를 지우거나 되살렸을 때). */
+  revision: number;
   editTitleId?: string | null;
   onTitleEditStarted?: () => void;
 }
 
 export function DocPane({
   topic,
+  nodeId,
+  onGoTo,
   actions,
   onError,
   propsOpen,
   onToggleProps,
-  keywordsOpen,
-  onKeywordsOpen,
+  childrenOpen,
+  onToggleChildren,
   handle,
+  discard,
+  revision,
   editTitleId,
   onTitleEditStarted,
 }: Props) {
-  const node = topic.nodes[topic.selectedId];
+  const node = topic.nodes[nodeId];
 
   const links = useMemo(
     () => ({
       titleOf: (id: string) => topic.nodes[id]?.title ?? null,
-      open: (id: string) => actions.select(id),
+      open: onGoTo,
       targets: outlineOrder(topic)
         .filter((id) => id !== node.id)
         .map((id) => {
@@ -54,7 +63,7 @@ export function DocPane({
           };
         }),
     }),
-    [topic, actions, node.id],
+    [topic, onGoTo, node.id],
   );
 
   return (
@@ -63,21 +72,13 @@ export function DocPane({
         {/* 노션처럼 제목 위에 '속성 보기'를 두고, 제목 근처에 마우스를 올릴 때만 보인다. */}
         <div className="doc-head">
           <div className="doc-props-bar">
-            {!READ_ONLY && (
-              <>
-                <button className="doc-props-toggle" onClick={onToggleProps}>
-                  {propsOpen ? "속성 숨기기" : "속성 보기"}
-                </button>
-                <button
-                  className="doc-props-toggle"
-                  onClick={() => onKeywordsOpen(!keywordsOpen)}
-                >
-                  {keywordsOpen ? "키워드 숨기기" : "키워드 보기"}
-                  {node.keywords?.length ? (
-                    <span className="doc-keyword-count">{node.keywords.length}</span>
-                  ) : null}
-                </button>
-              </>
+            <button className="doc-props-toggle" onClick={onToggleProps}>
+              {propsOpen ? "속성 숨기기" : "속성 보기"}
+            </button>
+            {node.children.length > 0 && (
+              <button className="doc-props-toggle" onClick={onToggleChildren}>
+                {childrenOpen ? "하위 항목 숨기기" : "하위 항목 보기"}
+              </button>
             )}
           </div>
           <DocTitle
@@ -99,30 +100,21 @@ export function DocPane({
           onChange={(status) => actions.setStatus(node.id, status)}
           onPriorityChange={(priority) => actions.setPriority(node.id, priority)}
         />
-        <DocKeywords
-          open={keywordsOpen}
-          keywords={node.keywords}
-          onRemove={(word) => actions.removeKeyword(node.id, word)}
-        />
         <NodeLinkContext.Provider value={links}>
           <DocEditor
-            key={node.id}
+            key={`${node.id}:${revision}`}
             nodeId={node.id}
             handle={handle}
+            discard={discard}
             onError={onError}
             onSaved={actions.touch}
-            onAddKeyword={(text) => {
-              actions.addKeyword(node.id, text);
-              // 등록한 게 보이도록 키워드 칸을 펼친다.
-              onKeywordsOpen(true);
-            }}
           />
         </NodeLinkContext.Provider>
-        {node.children.length > 0 && (
+        {childrenOpen && node.children.length > 0 && (
           <nav className="doc-children" aria-label="하위 항목">
             <div className="doc-children-title">하위 항목</div>
             {node.children.map((id) => (
-              <button key={id} className="doc-child" onClick={() => actions.select(id)}>
+              <button key={id} className="doc-child" onClick={() => onGoTo(id)}>
                 <span className="doc-child-arrow">›</span>
                 <span className={topic.nodes[id].title ? "" : "untitled"}>
                   {topic.nodes[id].title || "제목 없음"}
@@ -151,22 +143,11 @@ function DocTitle({
   const [editing, setEditing] = useState(false);
 
   useEffect(() => {
-    if (!startEditing || READ_ONLY) return;
+    if (!startEditing) return;
     setEditing(true);
     onEditStarted?.();
   }, [startEditing, onEditStarted]);
 
-  if (READ_ONLY) {
-    return (
-      <div
-        role="heading"
-        aria-level={1}
-        className={`doc-title doc-title-view ${props.value ? "" : "empty"}`}
-      >
-        {props.value || "제목 없음"}
-      </div>
-    );
-  }
   if (editing) return <TitleInput {...props} onDone={() => setEditing(false)} />;
   return (
     <div

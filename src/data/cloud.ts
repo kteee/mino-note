@@ -2,8 +2,9 @@
 //
 //   users/<uid>/meta/state           { savedAt }  마지막으로 무엇이든 저장한 시각(다른 기기 변경 감지용)
 //   users/<uid>/meta/workspace       트리·주제 전체
+//   users/<uid>/meta/consent         { version, agreedAt, over14 }  동의한 약관 버전과 일시
 //   users/<uid>/docs/<항목 id>        항목마다 문서
-//   users/<uid>/history/<이름>        예전 모습. 날짜별(30일), 통째로 바꾸기 직전(replaced-*),
+//   users/<uid>/history/<이름>        예전 모습. 최근 40개, 90일까지. 날짜별, 통째로 바꾸기 직전(replaced-*),
 //                                     두 기기에서 따로 고쳐 한쪽이 밀려났을 때(conflict-*)
 //
 // 값은 JSON 글자로 넣는다(Firestore는 배열 안 배열·undefined를 못 넣는다).
@@ -14,8 +15,10 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   orderBy,
   query,
+  setDoc,
   writeBatch,
   type DocumentReference,
   type WriteBatch,
@@ -26,6 +29,7 @@ import { firestore, uid } from "./firebase";
 /** 조각 하나의 글자 수. 한글 한 글자가 3바이트여도 1MB를 넘지 않게 잡았다. */
 const PART_CHARS = 300_000;
 const KEEP_HISTORY = 40;
+const KEEP_HISTORY_MS = 90 * 24 * 60 * 60 * 1000;
 
 export interface Stamped<T> {
   value: T;
@@ -106,7 +110,12 @@ async function writeBlobs(blobs: Blob[], extra?: (w: Writer) => void) {
       const s = json.slice(i * PART_CHARS, (i + 1) * PART_CHARS);
       parts.set(doc(b.ref, "parts", `${b.savedAt}-${i}`), { s }, s.length * 3);
     }
-    mains.set(b.ref, { ...b.fields, savedAt: b.savedAt, parts: count, partsKey: String(b.savedAt) });
+    mains.set(b.ref, {
+      ...b.fields,
+      savedAt: b.savedAt,
+      parts: count,
+      partsKey: String(b.savedAt),
+    });
     chunked.push(b);
   }
   await parts.end();
@@ -123,7 +132,10 @@ async function writeBlobs(blobs: Blob[], extra?: (w: Writer) => void) {
   );
 }
 
-async function readBlob<T>(ref: DocumentReference, data: Record<string, unknown>): Promise<Stamped<T>> {
+async function readBlob<T>(
+  ref: DocumentReference,
+  data: Record<string, unknown>,
+): Promise<Stamped<T>> {
   const savedAt = Number(data.savedAt ?? 0);
   if (typeof data.json === "string") return { value: JSON.parse(data.json) as T, savedAt };
   const key = String(data.partsKey);
@@ -188,10 +200,9 @@ export function putMany(
   return writeBlobs(blobs, markState(savedAt));
 }
 
-/** 클라우드 문서 중 ids에 없는 것을 지운다(백업 가져오기로 통째로 바꿀 때). */
-export async function deleteDocsExcept(ids: Set<string>) {
-  const all = await getDocs(collection(user(), "docs"));
-  await Promise.all(all.docs.filter((d) => !ids.has(d.id)).map((d) => deleteBlob(d.ref)));
+/** 지운 노트의 문서를 정리한다. */
+export async function deleteDocs(ids: string[]) {
+  await Promise.all(ids.map((id) => deleteBlob(docRef(id))));
 }
 
 async function deleteBlob(ref: DocumentReference) {
@@ -218,14 +229,46 @@ export async function saveHistory(
   await pruneHistory();
 }
 
+const consentRef = () => doc(user(), "meta", "consent");
+
+/** 이 계정이 동의한 약관 버전. 동의한 적이 없으면 null */
+export async function fetchConsent(): Promise<string | null> {
+  const snap = await getDoc(consentRef());
+  return snap.exists() ? String(snap.data()?.version) : null;
+}
+
+/** 약관 동의와 만 14세 이상 확인을 일시와 함께 남긴다. */
+export const saveConsent = (version: string, agreedAt: string) =>
+  setDoc(consentRef(), { version, agreedAt, over14: true });
+
+/** 예전 모습 하나를 안에 든 문서까지 지운다. */
+async function deleteHistory(ref: DocumentReference) {
+  const docs = await getDocs(collection(ref, "docs"));
+  await Promise.all(docs.docs.map((d) => deleteBlob(d.ref)));
+  await deleteBlob(ref);
+}
+
+/**
+ * 회원 탈퇴: 이 계정이 클라우드에 저장한 것을 예전 모습까지 모두 지운다.
+ * 지운 뒤 서버에 남은 것이 없는지 다시 읽어 보고, 남아 있으면 실패로 알린다.
+ */
+export async function deleteEverything() {
+  const read = () =>
+    Promise.all(
+      ["history", "docs", "meta"].map((name) => getDocsFromServer(collection(user(), name))),
+    );
+  const [history, docs, meta] = await read();
+  for (const h of history.docs) await deleteHistory(h.ref);
+  await Promise.all(docs.docs.map((d) => deleteBlob(d.ref)));
+  await Promise.all(meta.docs.map((d) => deleteBlob(d.ref)));
+  if ((await read()).some((left) => left.docs.length > 0)) throw new Error("notes left");
+}
+
 async function pruneHistory() {
   const all = await getDocs(query(collection(user(), "history"), orderBy("at", "desc")));
-  const old = all.docs.slice(KEEP_HISTORY);
-  for (const h of old) {
-    const docs = await getDocs(collection(h.ref, "docs"));
-    await Promise.all(docs.docs.map((d) => deleteBlob(d.ref)));
-    await deleteBlob(h.ref);
-  }
+  const limit = Date.now() - KEEP_HISTORY_MS;
+  const old = all.docs.filter((h, i) => i >= KEEP_HISTORY || Number(h.data().at) < limit);
+  for (const h of old) await deleteHistory(h.ref);
 }
 
 function today() {
@@ -234,13 +277,22 @@ function today() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** 그날 처음 열 때, 고치기 전 모습을 날짜 이름으로 남긴다. */
-export async function saveDailyHistory(state: CloudState) {
-  if (!state.workspace) return;
+/**
+ * 그날 처음 열 때, 고치기 전 모습을 날짜 이름으로 남긴다. 새로 남겼으면 true.
+ * 이미 지운 노트의 문서는 빼서, 지운 내용이 새 기록에 계속 이어지지 않게 한다.
+ */
+export async function saveDailyHistory(state: CloudState): Promise<boolean> {
+  if (!state.workspace) return false;
   const name = today();
-  if ((await getDoc(historyRef(name))).exists()) return;
-  const docs = Object.fromEntries(Object.entries(state.docs).map(([id, d]) => [id, d.value]));
+  if ((await getDoc(historyRef(name))).exists()) return false;
+  const live = new Set(state.workspace.value.topics.flatMap((t) => Object.keys(t.nodes)));
+  const docs = Object.fromEntries(
+    Object.entries(state.docs)
+      .filter(([id]) => live.has(id))
+      .map(([id, d]) => [id, d.value]),
+  );
   await saveHistory(name, state.workspace.value, docs);
+  return true;
 }
 
 export function stamp() {

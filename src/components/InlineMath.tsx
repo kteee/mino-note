@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { createReactInlineContentSpec } from "@blocknote/react";
-import { READ_ONLY } from "../config";
 import { MATH_TEMPLATES, toLatex } from "../model/mathInput";
 
 /**
@@ -21,25 +20,20 @@ export function openNextInsertedMath() {
  * 공부 노트에선 읽기 어려워서 \displaystyle로 본문 크기 그대로 그린다. 분수가 있는 줄은 조금 높아진다.
  */
 function renderLatex(latex: string): string {
-  return katex.renderToString(`\\displaystyle ${latex}`, { throwOnError: false, displayMode: false });
+  return katex.renderToString(`\\displaystyle ${latex}`, {
+    throwOnError: false,
+    displayMode: false,
+  });
 }
 
 /**
  * 본문 문장 안의 수식. 원문(LaTeX)만 저장하고 보여 줄 때마다 KaTeX로 그린다.
  * 누르면 아래에 원문을 고치는 칸이 뜬다. 편집기 밖(body)에 띄워서 편집기의 키 처리와 섞이지 않게 한다.
  */
-function InlineMathView({
-  latex,
-  onChange,
-}: {
-  latex: string;
-  onChange: (latex: string) => void;
-}) {
+function InlineMathView({ latex, onChange }: { latex: string; onChange: (latex: string) => void }) {
   const ref = useRef<HTMLSpanElement>(null);
   // 새로 넣은 빈 수식이나 메뉴에서 고른 수식은 바로 고치는 칸을 연다.
-  const [editing, setEditing] = useState(
-    () => !READ_ONLY && (latex === "" || performance.now() < openUntil),
-  );
+  const [editing, setEditing] = useState(() => latex === "" || performance.now() < openUntil);
   const html = useMemo(() => renderLatex(latex), [latex]);
   // 고치는 칸은 수식 자리를 재서 띄우므로, 수식이 화면에 붙은 뒤에 그린다.
   const [mounted, setMounted] = useState(false);
@@ -50,9 +44,8 @@ function InlineMathView({
       <span
         ref={ref}
         className={`inline-math ${latex ? "" : "empty"} ${editing ? "editing" : ""}`}
-        title={READ_ONLY ? latex : "눌러서 수식 고치기"}
+        data-tip="눌러서 수식 고치기"
         onClick={(e) => {
-          if (READ_ONLY) return;
           e.preventDefault();
           setEditing(true);
         }}
@@ -141,7 +134,7 @@ function MathEditor({
           <button
             key={t.name}
             type="button"
-            title={t.name}
+            data-tip={t.name}
             // 누를 때 입력 칸의 커서를 잃지 않게 한다.
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => insert(t.latex)}

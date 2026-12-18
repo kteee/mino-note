@@ -2,16 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as tree from "../model/tree";
 import type { Place, Side, Topic, TopicView } from "../model/tree";
 import * as groups from "../model/workspace";
-import { READ_ONLY } from "../config";
 import { CLOUD } from "./firebase";
 import {
-  createBackup,
+  deleteAccount,
   hasRemoteChanges,
-  isBackup,
-  loadPublished,
+  loadAllDocs,
   loadWorkspace,
   removeOrphanDocs,
-  restoreBackup,
   saveWorkspace,
   type Workspace,
 } from "./db";
@@ -31,7 +28,6 @@ export function useWorkspace(onSaveError: () => void) {
   const lastHistoryKey = useRef<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const dirty = useRef(false);
-  const frozen = useRef(false);
   /** 되돌리기를 위해 방금 지운 주제를 잠시 기억한다. */
   const lastDeleted = useRef<{
     topic: Topic;
@@ -46,9 +42,7 @@ export function useWorkspace(onSaveError: () => void) {
 
   const flush = useCallback(() => {
     window.clearTimeout(timer.current);
-    // 공개 빌드는 방문자 브라우저에 아무것도 저장하지 않는다.
-    if (READ_ONLY) return;
-    if (!dirty.current || frozen.current || !current.current) return;
+    if (!dirty.current || !current.current) return;
     dirty.current = false;
     saveWorkspace(current.current).catch(() => {
       dirty.current = true;
@@ -69,31 +63,27 @@ export function useWorkspace(onSaveError: () => void) {
 
   useEffect(() => {
     let cancelled = false;
-    if (READ_ONLY) {
-      loadPublished()
-        .then((backup) => {
-          if (cancelled) return;
-          const w = backup.workspace;
-          const initial = groups.normalizeGroups({
-            ...w,
-            topics: w.topics.map(tree.assignBranchColors),
-          });
-          current.current = initial;
-          setWorkspace(initial);
-        })
-        .catch(() => setLoadFailed(true));
-      return () => {
-        cancelled = true;
-      };
-    }
     (async () => {
       const saved = await loadWorkspace();
       if (cancelled) return;
-      const initial = saved
+      let initial = saved
         ? groups.normalizeGroups({ ...saved, topics: saved.topics.map(tree.assignBranchColors) })
         : firstWorkspace();
+      // 문서화 표시가 생기기 전 노트는 내용이 있는 항목을 한 번 문서화한 것으로 표시한다.
+      // 안 그러면 트리에서 눌러도 문서가 안 열려 써 둔 내용을 못 보게 된다.
+      const needsMarks = Boolean(saved && !saved.docsMarked);
+      if (needsMarks) {
+        const docs = await loadAllDocs();
+        if (cancelled) return;
+        initial = {
+          ...initial,
+          docsMarked: true,
+          topics: initial.topics.map((t) => tree.markDocumented(t, docs)),
+        };
+      } else if (!saved) initial = { ...initial, docsMarked: true };
       current.current = initial;
       setWorkspace(initial);
+      if (needsMarks) await saveWorkspace(initial);
       if (saved) await removeOrphanDocs(saved);
       else await saveWorkspace(initial);
       // 저장 공간이 부족해질 때 브라우저가 노트를 지우지 못하게 요청한다.
@@ -187,7 +177,7 @@ export function useWorkspace(onSaveError: () => void) {
         const w = current.current!;
         const owner = w.topics.find((t) => t.nodes[id]);
         if (!owner) return;
-        const next = tree.touchNode(owner, id, Date.now());
+        const next = tree.docSaved(owner, id, Date.now());
         commit({ ...w, topics: w.topics.map((t) => (t.id === owner.id ? next : t)) });
       },
       /** '모든 문서'에서 고른 항목으로 바로 간다. */
@@ -198,12 +188,25 @@ export function useWorkspace(onSaveError: () => void) {
         apply(tree.selectNode(active(), nodeId), false);
       },
       resize: (id: string, width?: number) => apply(tree.resizeNode(active(), id, width)),
+      /** 항목을 문서화한다(그 뒤로 제목 옆 문서 아이콘으로 문서를 연다). */
+      setDocumented: (id: string) => apply(tree.setDocumented(active(), id)),
+      /**
+       * 문서를 지웠거나 되살렸다는 표시만 바꾼다. 내용은 따로 저장되어 실행 취소로 돌아오지 않으므로
+       * 실행 취소 기록에 넣지 않는다. 지금 보는 주제의 항목이면 true를 준다.
+       */
+      setDocMark: (id: string, doc: boolean) => {
+        const w = current.current!;
+        const owner = w.topics.find((t) => t.nodes[id]);
+        if (!owner) return false;
+        const next = tree.setDocMark(owner, id, doc);
+        commit({ ...w, topics: w.topics.map((t) => (t.id === owner.id ? next : t)) });
+        return owner.id === w.activeId;
+      },
       setStatus: (id: string, status?: tree.NodeStatus) =>
         apply(tree.setNodeStatus(active(), id, status)),
       setPriority: (id: string, priority?: tree.NodePriority) =>
         apply(tree.setNodePriority(active(), id, priority)),
-      addKeyword: (id: string, text: string) => apply(tree.addKeyword(active(), id, text)),
-      removeKeyword: (id: string, word: string) => apply(tree.removeKeyword(active(), id, word)),
+      setPaint: (id: string, paint?: number) => apply(tree.setNodePaint(active(), id, paint)),
       addChild: (parentId: string, side?: Side) => {
         const r = tree.addChild(active(), parentId, side);
         apply(r.topic);
@@ -228,6 +231,8 @@ export function useWorkspace(onSaveError: () => void) {
           const now = topic.nodes[id];
           if (now && now.collapsed !== node.collapsed)
             nodes[id] = { ...node, collapsed: now.collapsed };
+          // 그사이 지운 문서는 내용이 없으니 문서 표시만 되살리지 않는다.
+          if (now && !now.doc && node.doc) nodes[id] = { ...nodes[id], doc: false };
         }
         const previous = {
           ...snapshot,
@@ -244,8 +249,8 @@ export function useWorkspace(onSaveError: () => void) {
         lastHistoryKey.current = null;
         commit({ ...current.current!, activeId: id });
       },
-      createTopic: (groupId?: string) => {
-        const topic: Topic = { ...tree.createTopic(""), groupId };
+      createTopic: (groupId?: string, kind: tree.TopicKind = "doc") => {
+        const topic: Topic = { ...tree.createTopic("", kind), groupId };
         let w = current.current!;
         // 새 주제가 접힌 칸 안에 숨지 않게 펼친다.
         if (groupId) w = groups.setGroupCollapsed(w, groupId, false);
@@ -320,26 +325,10 @@ export function useWorkspace(onSaveError: () => void) {
       },
       /** 미뤄 둔 트리 저장을 지금 한다. */
       flush,
-      exportBackup: async () => {
-        flush();
-        const backup = await createBackup(current.current!);
-        const url = URL.createObjectURL(
-          new Blob([JSON.stringify(backup)], { type: "application/json" }),
-        );
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `treelog-backup-${new Date().toISOString().slice(0, 10)}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-      },
-      importBackup: async (text: string) => {
-        const parsed: unknown = JSON.parse(text);
-        if (!isBackup(parsed)) throw new Error("invalid backup");
-        // 새로고침 직전 저장이 복원한 내용을 덮어쓰지 않게 막는다.
-        frozen.current = true;
+      /** 회원 탈퇴. 끝나면 로그아웃되면서 첫 화면이 열린다. */
+      deleteAccount: async () => {
         window.clearTimeout(timer.current);
-        await restoreBackup(parsed);
-        window.location.reload();
+        await deleteAccount();
       },
     };
   }, [commit, flush]);

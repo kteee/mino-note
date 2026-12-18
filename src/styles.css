@@ -8,11 +8,16 @@
   --line: rgba(43, 47, 54, 0.09);
   --line-strong: rgba(43, 47, 54, 0.28);
   --accent: #4f5bd5;
+  /* 끌어 옮길 자리 표시 */
+  --drop: #7162be;
+  --drop-soft: #f1effa;
   --accent-soft: #eeeffc;
   --focus: #818cf8;
   --focus-soft: #f1f2fe;
+  /* 마인드맵 루트. 색상 메뉴의 보라를 루트에 칠했을 때와 같은 색 */
+  --root: var(--accent);
   --danger: #d44c47;
-  --font: "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font: "Noto Sans KR Variable", "Noto Sans KR", "Malgun Gothic", sans-serif;
 }
 
 * {
@@ -72,6 +77,10 @@ button {
 .app-body.resizing .app-left,
 .app-body.resizing .app-right {
   transition: none;
+}
+
+.app-body.switching > * {
+  transition: none !important;
 }
 
 /* 폭을 고정한 채 밀어내서 애니메이션 중에 글이 다시 줄바꿈되지 않게 한다. */
@@ -149,29 +158,53 @@ button {
 }
 
 /* 사이드바 */
-/* 큰 화면에서는 화면 폭에 맞춰 300px까지 넓어진다. */
+/* 큰 화면에서는 화면 폭에 맞춰 300px까지 넓어진다. 경계선을 끌어 정한 폭이 있으면 그 폭을 쓴다. */
 .sidebar {
   flex: none;
-  width: clamp(220px, 15vw, 300px);
+  width: min(var(--sidebar-width, clamp(220px, 15vw, 300px)), 50vw);
   display: flex;
   flex-direction: column;
   background: var(--bg-soft);
   border-right: 1px solid var(--line);
 }
 
+/* 사이드바 오른쪽 경계선에 겹쳐 둔 손잡이. 잡기 쉽게 선보다 넓다. */
+.sidebar-resizer {
+  flex: none;
+  position: relative;
+  width: 7px;
+  margin: 0 -3px 0 -4px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sidebar-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+}
+
+.sidebar-resizer:hover::after,
+.sidebar-resizer.dragging::after {
+  background: var(--accent);
+}
+
 .sidebar-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 10px 6px;
+  padding: 8px 9px 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--text-soft);
 }
 
 .sidebar-actions {
   display: flex;
-  gap: 2px;
 }
 
 .sidebar-open {
@@ -201,8 +234,8 @@ button {
 }
 
 .sidebar-head button {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border-radius: 5px;
   font-size: 16px;
@@ -219,22 +252,36 @@ button {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 8px;
+  padding: 0 9px;
+}
+
+/* 윈도우 기본 스크롤바는 굵어서 좁은 사이드바를 많이 차지한다. 얇게 하고, 목록 위에 있을 때만 보인다. */
+.sidebar-list {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.sidebar-list:hover,
+.sidebar-list:focus-within {
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .sidebar-row {
   display: flex;
   align-items: center;
-  border-radius: 6px;
+  /* 위아래 1px은 칠하지 않아 줄과 줄 사이에 틈이 보인다. 여백(margin)과 달리 마우스가 빠지지 않는다. */
+  border-block: 1px solid transparent;
+  border-radius: 7px;
+  background-clip: padding-box;
 }
 
 .sidebar-row:hover {
-  background: var(--hover);
+  background-color: var(--hover);
 }
 
 .sidebar-row.current {
-  background: var(--hover);
-  font-weight: 600;
+  background-color: var(--hover);
+  font-weight: 400;
 }
 
 .sidebar-topic {
@@ -243,14 +290,20 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
-  font-size: 15px;
+  padding: 5px 8px;
+  font-size: 14px;
   text-align: left;
 }
 
 .sidebar-topic-icon {
   flex: none;
   color: var(--text-faint);
+}
+
+/* 한글은 줄 가운데보다 조금 아래에 그려져서, 아이콘도 그만큼 내린다. */
+.sidebar-topic .sidebar-topic-icon {
+  position: relative;
+  top: 0.8px;
 }
 
 .sidebar-topic-name {
@@ -273,8 +326,16 @@ button {
   visibility: hidden;
 }
 
-.sidebar-row:hover .sidebar-delete {
+.sidebar-row:hover .sidebar-delete,
+.sidebar-row.menu-open .sidebar-delete {
   visibility: visible;
+}
+
+/* 마우스가 없는 기기에서는 그룹의 +와 ⋯을 늘 보여 준다. */
+@media (hover: none) {
+  .sidebar-group-head .sidebar-delete {
+    visibility: visible;
+  }
 }
 
 .sidebar-delete:hover {
@@ -285,9 +346,19 @@ button {
   color: var(--text);
 }
 
-.sidebar-head button svg {
+.sidebar-add svg {
   display: block;
   margin: auto;
+}
+
+/* 선을 가늘게 해서 날씬하게 보이게 한다. 접은 뒤의 펼치기 버튼도 같은 굵기로 맞춘다. */
+.sidebar-head button svg,
+.sidebar-open svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+  margin: auto;
+  stroke-width: 1.05;
 }
 
 .sidebar-list {
@@ -295,7 +366,7 @@ button {
 }
 
 .sidebar-row.in-group .sidebar-topic {
-  padding-left: 26px;
+  padding-left: 14px;
 }
 
 .sidebar-group {
@@ -309,17 +380,54 @@ button {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 8px;
+  padding: 5px 8px;
   text-align: left;
-  font-size: 13px;
-  font-weight: 600;
+  /* 주제 이름보다 작고 조금 굵은 구역 이름 */
+  font-size: 12px;
+  font-weight: 500;
   color: var(--text-soft);
 }
 
+/* 그룹 이름 옆의 접기 화살표. 접히면 오른쪽을 보게 돌린다. */
 .sidebar-caret {
   flex: none;
-  width: 15px;
-  font-size: 14px;
+  display: block;
+  /* 글자는 줄 가운데보다 1px 아래에 그려지므로 거기에 맞춘다. */
+  position: relative;
+  top: 1px;
+  margin-left: 3px;
+  color: var(--text-soft);
+  transition: transform 0.15s ease;
+}
+
+.sidebar-caret.collapsed {
+  transform: rotate(-90deg);
+}
+
+/* 펼친 그룹에 아무것도 없을 때 */
+/* 이름 고치는 칸. 이름이 있던 자리에 상자 없이 그대로 겹쳐서 고치기 시작해도 줄이 움직이지 않는다. */
+.sidebar-rename {
+  field-sizing: content;
+  min-width: 4px;
+  max-width: 100%;
+  height: 1lh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  font: inherit;
+  color: inherit;
+  background: none;
+  user-select: text;
+}
+
+.sidebar-rename::placeholder {
+  color: var(--text-faint);
+}
+
+.sidebar-empty {
+  padding: 4px 8px 6px 14px;
+  font-size: 13px;
   color: var(--text-faint);
 }
 
@@ -336,45 +444,39 @@ button {
   color: var(--text-faint);
 }
 
-.sidebar-group-input {
-  flex: 1;
-  min-width: 0;
-  margin: 2px 4px;
-  padding: 3px 6px;
-  border: none;
-  border-radius: 4px;
-  outline: 1px solid var(--focus);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  background: var(--bg);
+/* 끄는 동안 다른 줄이 부드럽게 비켜서고, 끌려가는 줄은 놓일 자리에 흐리게 남는다. */
+.sidebar-list.dragging .sidebar-row,
+.sidebar-list.dragging .sidebar-empty {
+  pointer-events: none;
+  transition:
+    transform 0.18s cubic-bezier(0.2, 0, 0, 1),
+    opacity 0.12s ease;
 }
 
-/* 끌어 놓을 자리 표시 */
-.sidebar-row.drop-before {
-  box-shadow: inset 0 2px 0 var(--accent);
+.sidebar-row.drag-source,
+.sidebar-group.drag-source .sidebar-row,
+.sidebar-group.drag-source .sidebar-empty {
+  opacity: 0.35;
 }
 
-.sidebar-row.drop-after {
-  box-shadow: inset 0 -2px 0 var(--accent);
+.sidebar-empty.filled {
+  opacity: 0;
 }
 
-.sidebar-row.drop-inside {
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent);
+/* 접힌 그룹 위에 올리면 그 그룹에 들어간다. */
+.sidebar-row.drop-into {
+  background-color: var(--line);
 }
 
-.sidebar-group.drop-before {
-  box-shadow: 0 -2px 0 var(--accent);
-}
-
-.sidebar-group.drop-after {
-  box-shadow: 0 2px 0 var(--accent);
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-list.dragging .sidebar-row,
+  .sidebar-list.dragging .sidebar-empty {
+    transition: none;
+  }
 }
 
 .sidebar-foot {
-  padding: 8px;
+  padding: 8px 9px;
   border-top: 1px solid var(--line);
 }
 
@@ -581,8 +683,54 @@ button {
   line-height: 24px;
   font-weight: 600;
   color: #fff;
-  background: var(--accent);
+  --fill: var(--root);
+  background: var(--fill);
   box-shadow: none;
+}
+
+/* 흰 글자가 읽히게 고른 색을 조금 어둡게 칠한다. */
+.node-root.painted {
+  --fill: color-mix(in srgb, var(--branch) 82%, #000);
+}
+
+/* 항목 안 아이콘을 글자 가운데 높이에 맞춘다. */
+.node .status-mark,
+.node .priority-mark,
+.node .doc-mark {
+  position: relative;
+  top: -0.5px;
+}
+
+/* 진한 바탕 위에서는 초록·회색 아이콘이 탁해 보여서 글자처럼 희게 그린다. */
+.node-root .status-mark,
+.node-root .priority-mark {
+  width: 17px;
+  height: 17px;
+  margin-right: 8px;
+  vertical-align: -2.5px;
+}
+
+.node-root .doc-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+.node-root:not(.drop-inside) .status-mark {
+  color: #fff;
+}
+
+.node-root:not(.drop-inside) .status-check {
+  stroke: var(--fill);
+}
+
+.node-root:not(.drop-inside) .untitled,
+.node-root:not(.drop-inside) .doc-mark {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.node-root:not(.drop-inside) .doc-mark:hover,
+.node-root:not(.drop-inside) .doc-mark.open {
+  color: #fff;
 }
 
 .node-main {
@@ -599,6 +747,14 @@ button {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--branch, var(--line-strong)) 35%, var(--bg));
 }
 
+/* 목록에는 테두리가 없어서, 직접 고른 색은 제목 배경으로 보여 준다. */
+.outline-row.painted:not(.outline-root) .outline-title {
+  margin: 0 -5px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--branch) 16%, transparent);
+}
+
 .node-leaf:hover {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--branch, var(--line-strong)) 70%, var(--bg));
 }
@@ -613,25 +769,50 @@ button {
 }
 
 .node.drop-inside {
-  background: var(--accent-soft);
+  background: var(--drop-soft);
   color: var(--text);
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 1px var(--drop);
 }
 
-.node.drop-inside.drop-side-left {
-  box-shadow: 0 0 0 2px var(--accent), -7px 0 0 0 var(--accent);
+/* 놓일 자리에 뜨는 얇은 막대 */
+.node.drop-before::before,
+.node.drop-after::before,
+.node.drop-side-left::before,
+.node.drop-side-right::before {
+  content: "";
+  position: absolute;
+  background: var(--drop);
+  pointer-events: none;
 }
 
-.node.drop-inside.drop-side-right {
-  box-shadow: 0 0 0 2px var(--accent), 7px 0 0 0 var(--accent);
+.node.drop-before::before,
+.node.drop-after::before {
+  left: 0;
+  right: 0;
+  height: var(--drop-line);
 }
 
-.node.drop-before {
-  box-shadow: 0 -3px 0 0 var(--accent);
+.node.drop-before::before {
+  top: -5px;
 }
 
-.node.drop-after {
-  box-shadow: 0 3px 0 0 var(--accent);
+.node.drop-after::before {
+  bottom: -5px;
+}
+
+.node.drop-side-left::before,
+.node.drop-side-right::before {
+  top: 0;
+  bottom: 0;
+  width: var(--drop-line);
+}
+
+.node.drop-side-left::before {
+  left: -8px;
+}
+
+.node.drop-side-right::before {
+  right: -8px;
 }
 
 .untitled {
@@ -939,6 +1120,305 @@ button {
   background: var(--line);
 }
 
+/* 옆으로 펼쳐지는 하위 메뉴 */
+.context-menu-parent {
+  position: relative;
+}
+
+.context-menu button.open {
+  background: var(--hover);
+}
+
+.context-menu-more {
+  margin-left: auto;
+  color: var(--text-faint);
+}
+
+.context-menu-color {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--bg);
+  border-radius: 50%;
+  background: var(--swatch);
+}
+
+/* 메뉴와 하위 메뉴 사이 틈도 하위 메뉴에 넣어, 마우스가 건너가는 동안 닫히지 않게 한다. */
+.context-submenu {
+  position: absolute;
+  z-index: 1;
+  top: -4px;
+  left: 100%;
+  width: 150px;
+  padding-left: 8px;
+}
+
+.context-submenu.to-left {
+  left: auto;
+  right: 100%;
+  padding: 0 8px 0 0;
+}
+
+.context-submenu.to-top {
+  top: auto;
+  bottom: -4px;
+}
+
+.context-submenu-box {
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--line), 0 8px 22px rgba(43, 47, 54, 0.14);
+}
+
+.context-submenu.props {
+  width: 184px;
+}
+
+.context-menu-label {
+  padding: 4px 8px 2px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-soft);
+}
+
+/* 셋 중 하나만 고르는 상태. 한 알약 안에 묶는다. */
+.status-pill {
+  display: flex;
+  margin: 2px 2px 4px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--hover);
+}
+
+.context-menu .status-pill button {
+  flex: 1 1 auto;
+  justify-content: center;
+  width: auto;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+.context-menu .status-pill button:hover {
+  background: none;
+  color: var(--text);
+}
+
+.context-menu .status-pill button[aria-checked="true"] {
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgba(43, 47, 54, 0.16);
+}
+
+/* 켜고 끄는 스위치 */
+.menu-switch {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.menu-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+[aria-checked="true"] > .menu-switch {
+  background: var(--root);
+}
+
+[aria-checked="true"] > .menu-switch::after {
+  left: 14px;
+}
+
+/* 오른쪽 클릭 메뉴의 색 고르기 */
+.color-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 2px 4px;
+}
+
+.context-menu .color-swatches button {
+  justify-content: center;
+  height: 28px;
+  padding: 0;
+}
+
+.context-menu .color-swatches button::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+
+.context-menu .color-swatches .context-menu-check {
+  position: absolute;
+  margin: 0;
+  color: #fff;
+}
+
+/* 마인드맵이 화면을 벗어나면 확대 버튼 위에 뜨는 작은 지도 */
+.minimap {
+  position: absolute;
+  right: 12px;
+  bottom: 48px;
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
+  touch-action: none;
+  animation: minimap-in 0.15s ease-out;
+}
+
+.minimap.dragging {
+  cursor: grabbing;
+}
+
+.minimap rect {
+  fill: var(--root);
+  opacity: 0.55;
+}
+
+.minimap .minimap-screen {
+  fill: rgba(43, 47, 54, 0.05);
+  stroke: var(--text-faint);
+  opacity: 1;
+}
+
+@keyframes minimap-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 가운데에 뜨는 창 */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(20, 22, 26, 0.32);
+}
+
+.modal {
+  width: min(340px, 100%);
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 16px 40px rgba(20, 22, 26, 0.2);
+}
+
+.modal-title {
+  margin-bottom: 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.modal-message {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.modal input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  outline: none;
+  font-size: 14px;
+  background: var(--bg);
+}
+
+.modal input:focus {
+  border-color: var(--focus);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.modal-actions button {
+  height: 34px;
+  white-space: nowrap;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+
+.modal-actions button:hover {
+  background: var(--hover);
+}
+
+.modal-actions button.primary {
+  color: #ffffff;
+  background: var(--text);
+}
+
+.modal-actions button.danger {
+  color: #ffffff;
+  background: var(--danger);
+}
+
+.modal-actions button.danger:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  outline-offset: 1px;
+}
+
+.modal-actions button.primary:hover,
+.modal-actions button.danger:hover {
+  opacity: 0.88;
+}
+
+/* 마우스를 올리면 뜨는 설명 */
+.tooltip {
+  position: fixed;
+  z-index: 60;
+  max-width: 260px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: keep-all;
+  color: #ffffff;
+  background: var(--text);
+  box-shadow: 0 4px 14px rgba(43, 47, 54, 0.18);
+  pointer-events: none;
+  animation: tooltip-in 0.12s ease-out;
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
 .drag-ghost {
   position: fixed;
   z-index: 30;
@@ -984,20 +1464,27 @@ button {
   position: absolute;
   inset: 48px 0 0;
   overflow-y: auto;
-  padding: 4px 16px 48px;
+  padding: 28px 24px 80px;
+}
+
+/* 넓은 화면에서도 글이 왼쪽에 쏠리거나 줄이 길어지지 않게 가운데로 모은다. */
+.outline-list {
+  max-width: 760px;
+  margin: 0 auto;
 }
 
 .outline-row {
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
   min-height: 30px;
-  padding-top: 5px;
-  padding-bottom: 5px;
+  padding-top: 4px;
+  padding-bottom: 4px;
   padding-right: 56px;
-  border-radius: 6px;
-  line-height: 20px;
+  border-radius: 8px;
+  font-size: 15px;
+  line-height: 22px;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
@@ -1007,19 +1494,19 @@ button {
 }
 
 .outline-row.selected {
-  background: var(--focus-soft);
-  box-shadow: inset 0 0 0 1px var(--focus);
+  background: var(--line);
 }
 
 .outline-root {
-  margin-bottom: 4px;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 24px;
+  margin-bottom: 10px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 36px;
 }
 
+/* 대주제마다 위를 띄우고 하위 줄은 붙여서, 한 묶음씩 눈에 들어오게 한다. */
 .outline-main {
-  margin-top: 6px;
+  margin-top: 12px;
   font-weight: 600;
 }
 
@@ -1027,28 +1514,30 @@ button {
   white-space: pre-wrap;
 }
 
+/* 폭 대신 테두리로 그려야 화면 배율에 따라 굵어지지 않는다. */
+.outline-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--line);
+}
+
+/* 글머리 자리는 모두 8칸이라 글자가 단계마다 같은 간격으로 놓인다. */
 .outline-bullet {
   flex: none;
-  width: 6px;
-  height: 6px;
-  margin: 7px 0 0 2px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  margin: 8px 0 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--branch, var(--line-strong)) 55%, var(--bg));
+  background: radial-gradient(circle, #868b96 2px, transparent 2.5px);
 }
 
 .outline-main .outline-bullet {
-  width: 8px;
-  height: 8px;
-  /* 글머리 자리를 모든 단계에서 8px로 맞춰, 글자 들여쓰기가 단계마다 똑같이 22px이 되게 한다. */
-  margin: 6px 0 0 0;
-  border-radius: 2px;
+  width: 7px;
+  height: 7px;
+  margin: 8.5px 0.5px 0;
   background: var(--branch);
-}
-
-/* 세 단계부터는 앞에 아무것도 붙이지 않는다(마우스를 올려도, 접혀도). 접기는 오른쪽 접기 버튼으로 한다.
-   글머리 자리는 비워 두어, 글자가 단계마다 위 단계 글자보다 똑같이 22px씩 들어간다. */
-.outline-row.outline-deep .outline-bullet {
-  visibility: hidden;
 }
 
 .outline-row .node-input {
@@ -1070,17 +1559,58 @@ button {
   display: block;
 }
 
-.outline-row.drop-before {
-  box-shadow: inset 0 2px 0 var(--accent);
+.outline-row.drop-before::before,
+.outline-row.drop-after::before {
+  content: "";
+  position: absolute;
+  left: var(--drop-left, 0);
+  right: 0;
+  z-index: 1;
+  height: var(--drop-line);
+  background: var(--drop);
+  pointer-events: none;
 }
 
-.outline-row.drop-after {
-  box-shadow: inset 0 -2px 0 var(--accent);
+/* 막대 앞의 동그라미. 놓으면 들어갈 단계의 글머리 자리에 온다. */
+.outline-row.drop-before::after,
+.outline-row.drop-after::after {
+  content: "";
+  position: absolute;
+  left: var(--drop-left, 0);
+  z-index: 1;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--drop);
+  border-radius: 50%;
+  background: var(--bg);
+  pointer-events: none;
+}
+
+.outline-row.drop-before::before {
+  top: -1px;
+}
+
+.outline-row.drop-before::after {
+  top: -4px;
+}
+
+.outline-row.drop-after::before {
+  bottom: -1px;
+}
+
+.outline-row.drop-after::after {
+  bottom: -4px;
+}
+
+/* 끌고 있는 항목과 그 하위는 흐리게 해서 무엇을 옮기는 중인지 보이게 한다. */
+.outline-row.drag-source {
+  opacity: 0.35;
 }
 
 .outline-row.drop-inside {
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 2px var(--accent);
+  background: var(--drop-soft);
+  box-shadow: inset 0 0 0 1px var(--drop);
 }
 
 /* 문서 */
@@ -1152,6 +1682,12 @@ button {
   /* 기본 위아래 여백(0.5em = 8px)이 좁아서 앞뒤 글과 띄운다 */
   margin: 14px 0;
   border-top-color: rgba(43, 47, 54, 0.16);
+}
+
+/* 체크 박스는 글줄보다 낮은 칸에 놓여 글자보다 위로 보이므로 글자 가운데까지 내린다. */
+.bn-editor [data-content-type="checkListItem"] input[type="checkbox"] {
+  position: relative;
+  top: 3px;
 }
 
 /* 번호·글머리 기호도 글자와 같은 줄 높이로 그려야 같은 줄에 앉는다. */
@@ -1308,72 +1844,377 @@ button {
   color: #b9bff5;
 }
 
-/* 공개 빌드 */
-.sidebar-note {
-  padding: 12px 16px;
-  font-size: 12px;
+/* 로그인하지 않았을 때의 안내 */
+.guest-foot {
+  padding: 14px 12px 10px;
+}
+
+.guest-foot p {
+  margin: 0;
+  word-break: keep-all;
+}
+
+.guest-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 19px;
+}
+
+.guest-title svg {
+  flex: none;
+}
+
+.guest-foot .guest-note {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 18px;
+  color: var(--text-soft);
+}
+
+.guest-foot button {
+  text-align: center;
+}
+
+.guest-foot .guest-login {
+  height: 34px;
+  margin: 12px 0 4px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #fff;
+  background: var(--text);
+}
+
+.guest-foot .guest-login:hover {
+  color: #fff;
+  background: var(--text);
+  opacity: 0.88;
+}
+
+.policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 8px 0 2px;
+  font-size: 11.5px;
   line-height: 18px;
   color: var(--text-faint);
 }
 
-/* 로그인 화면(클라우드 저장) */
-.auth {
+.policy-links a {
+  color: var(--text-soft);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.policy-links .policy-main {
+  font-weight: 600;
+}
+
+.policy-links a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.guest-foot .policy-links {
+  justify-content: center;
+  margin: 8px 0 2px;
+}
+
+.contact-email {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.contact-email span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: all;
+}
+
+.contact-email button {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-soft);
+  background: var(--hover);
+}
+
+.contact-email button:hover {
+  color: var(--text);
+}
+
+.modal-actions .contact-link {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  white-space: nowrap;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text-soft);
+  text-decoration: none;
+}
+
+.modal-actions .contact-link:hover {
+  background: var(--hover);
+}
+
+.modal-actions .contact-link.primary {
+  color: #ffffff;
+  background: var(--text);
+}
+
+.modal-actions .contact-link.primary:hover {
+  opacity: 0.88;
+}
+
+.modal-message.modal-more {
+  margin-top: 8px;
+}
+
+.modal-message.modal-error {
+  margin-top: 10px;
+  color: var(--danger);
+}
+
+.modal-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 회원가입 */
+.join {
   display: grid;
   place-items: center;
-  height: 100%;
+  box-sizing: border-box;
+  min-height: 100%;
   padding: 16px;
   background: var(--bg-soft);
 }
 
-.auth-card {
-  width: 100%;
-  max-width: 360px;
-  padding: 32px 28px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+.join-card {
+  position: relative;
+  box-sizing: border-box;
+  width: min(360px, 100%);
+  padding: 24px 20px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  font-size: 14px;
   background: var(--bg);
+}
+
+.join-brand {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 26px;
+}
+
+.join-brand img {
+  flex: none;
+  border-radius: 6px;
+}
+
+.join-card h1 {
+  margin: 12px 0 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--text-soft);
   text-align: center;
 }
 
-.auth-title {
-  margin: 0 0 12px;
-  font-size: 22px;
-  font-weight: 700;
+.join-card p {
+  margin: 0;
+  text-align: center;
 }
 
-.auth-text {
-  margin: 0 0 16px;
-  font-size: 14px;
-  line-height: 22px;
+.join-note {
+  padding-top: 4px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.join-cancel {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.join-cancel:hover {
+  background: var(--hover);
+}
+
+.join-checks {
+  margin-top: 20px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.join-checks label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.join-checks input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.join-start {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.join-start:hover {
+  background: var(--hover);
+}
+
+.join-start:disabled {
+  opacity: 0.45;
+  background: var(--bg);
+  cursor: default;
+}
+
+.join-card .join-terms {
+  margin-top: 14px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--text-soft);
   word-break: keep-all;
 }
 
-.auth-uid {
-  font-size: 12px;
-  word-break: break-all;
-  user-select: all;
-  color: var(--text);
+.join-terms a {
+  color: inherit;
 }
 
-.auth-button {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
+/* 이용약관, 개인정보 처리방침 */
+.policy {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.policy main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 20px 80px;
+  font-size: 15px;
+  line-height: 1.7;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.policy h1 {
+  margin: 24px 0 4px;
+  font-size: 28px;
+  line-height: 1.35;
+}
+
+.policy h2 {
+  margin: 36px 0 8px;
+  font-size: 17px;
+}
+
+.policy p {
+  margin: 8px 0;
+}
+
+.policy ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.policy li {
+  margin: 4px 0;
+}
+
+.policy a {
+  color: var(--accent);
+}
+
+.policy .policy-home {
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.policy .policy-date {
+  margin-bottom: 24px;
   font-size: 14px;
-  font-weight: 500;
-  color: var(--text);
+  color: var(--text-soft);
 }
 
-.auth-button:hover {
-  background: var(--hover);
+.policy .policy-other {
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 
-.auth-error {
-  margin: 12px 0 0;
-  font-size: 13px;
-  color: var(--danger);
+.policy-table {
+  margin: 12px 0;
+  overflow-x: auto;
+}
+
+.policy table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.policy th,
+.policy td {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.policy th {
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--bg-soft);
+}
+
+.policy td:first-child {
+  min-width: 120px;
 }
 
 .load-failed {
@@ -1576,24 +2417,22 @@ button {
 
 /* 사이드바 '모든 문서' */
 .sidebar-all {
+  font-size: 14px;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 2px 8px 8px;
+  margin: 2px 9px 8px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
   text-align: left;
   color: var(--text-soft);
 }
 
-.sidebar-all:hover,
-.sidebar-all.current {
+.sidebar-all:hover {
   background: var(--hover);
   color: var(--text);
-}
-
-.sidebar-all.current {
-  font-weight: 600;
 }
 
 .sidebar-all span {
@@ -1653,7 +2492,7 @@ button {
 }
 
 .all-docs-search:focus {
-  box-shadow: 0 0 0 2px var(--focus);
+  box-shadow: 0 0 0 1px var(--line-strong);
 }
 
 .all-docs-note {
@@ -1746,6 +2585,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: none;
   width: 96px;
   font-size: 14px;
   color: var(--text-soft);
@@ -1788,6 +2628,17 @@ button {
   cursor: default;
 }
 
+.doc-props-switch {
+  display: grid;
+  padding: 0;
+  place-items: center;
+  height: 28px;
+}
+
+.doc-props-switch:disabled {
+  cursor: default;
+}
+
 /* 상태 표시 */
 .status-mark {
   flex: none;
@@ -1795,8 +2646,19 @@ button {
   vertical-align: -2px;
 }
 
+.status-check {
+  stroke: #fff;
+}
+
 .status-mark.done {
   color: #4aa96c;
+}
+
+/* 완료한 항목은 제목에 가운데 줄을 긋고 흐리게 해서 남은 일이 눈에 띄게 한다. */
+.node > .status-mark.done ~ span,
+.outline-row > .status-mark.done ~ .outline-title {
+  opacity: 0.6;
+  text-decoration: line-through;
 }
 
 .status-mark.doing {
@@ -1812,7 +2674,15 @@ button {
 
 .outline-row .status-mark,
 .outline-row .priority-mark {
-  margin-top: 3px;
+  margin-top: 5px;
+}
+
+/* 큰 제목 옆에서는 아이콘도 키우고 글자 가운데 높이에 놓는다. */
+.outline-root .status-mark,
+.outline-root .priority-mark {
+  width: 20px;
+  height: 20px;
+  margin-top: 10px;
 }
 
 /* '중요' 표시: 노란 별 */
@@ -1839,6 +2709,8 @@ button {
 
 .doc-bar-right {
   right: 14px;
+  /* 펼친 ⋯ 메뉴가 목차 막대(5)보다 위에 오게 한다. */
+  z-index: 6;
 }
 
 .doc-bar-icon {
@@ -1858,19 +2730,6 @@ button {
 
 .doc-bar-icon:hover,
 .doc-bar-icon.active {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.doc-bar-text {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 6px;
-  font-size: 13px;
-  color: var(--text-soft);
-}
-
-.doc-bar-text:hover {
   background: var(--hover);
   color: var(--text);
 }
@@ -1915,66 +2774,6 @@ button {
   padding: 0 80px;
 }
 
-/* 키워드 칸. 속성 칸과 같은 여백 */
-.doc-keywords {
-  padding: 0 80px;
-  margin: 0 0 20px;
-}
-
-.doc-keyword-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 4px;
-}
-
-.doc-keyword {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 26px;
-  padding: 0 4px 0 10px;
-  border-radius: 13px;
-  background: var(--accent-soft);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--accent);
-}
-
-.doc-keyword-remove {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  color: color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
-.doc-keyword-remove:hover {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.doc-keywords-empty {
-  padding-top: 4px;
-  font-size: 13px;
-  color: var(--text-faint);
-}
-
-.doc-keyword-count {
-  margin-left: 5px;
-  font-size: 12px;
-  color: var(--text-faint);
-}
-
-/* 글자를 고르면 뜨는 도구 막대의 '키워드 등록'. 아이콘 버튼들 사이에서 글자로 보인다. */
-.bn-formatting-toolbar .keyword-button {
-  width: auto;
-  padding: 0 8px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
 .doc-props-toggle {
   opacity: 0;
   transition: opacity 120ms;
@@ -1986,7 +2785,7 @@ button {
   color: var(--text-soft);
 }
 
-/* '속성 보기' 옆 '키워드 보기'. 첫 버튼만 글자 줄에 맞춰 왼쪽으로 당긴다. */
+/* 첫 버튼만 글자 줄에 맞춰 왼쪽으로 당긴다. */
 .doc-props-toggle + .doc-props-toggle {
   margin-left: 2px;
 }
@@ -2035,66 +2834,102 @@ button {
   pointer-events: none;
 }
 
-/* 자동 백업 상태 */
-.sidebar-foot .sidebar-backup {
+/* 로그인한 계정 */
+.account {
+  position: relative;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.account-button {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.account-button:hover,
+.account-button.open {
+  background: var(--hover);
+}
+
+.account-initial {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  place-items: center;
   font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--accent);
+}
+
+.account-email {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-menu.account-menu {
+  position: absolute;
+  right: 8px;
+  bottom: calc(100% - 4px);
+  left: 8px;
+}
+
+.account-usage {
+  padding: 6px 10px 8px;
+  cursor: default;
+}
+
+.account-usage-text {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
   color: var(--text-soft);
 }
 
-.sidebar-foot .sidebar-backup.warn {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
-  color: #b4690e;
-}
-
-.sidebar-backup.on {
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.sidebar-backup-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #4aa96c;
-}
-
-.sidebar-backup-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
+.account-usage-bar {
+  height: 4px;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--text);
+  border-radius: 999px;
+  background: var(--hover);
 }
 
-.sidebar-backup-time,
-.sidebar-backup-folder {
-  font-size: 11px;
-  color: var(--text-faint);
+.account-usage-bar span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: var(--accent);
 }
 
-.sidebar-foot .sidebar-backup-off {
-  display: inline;
-  width: auto;
-  flex: none;
-  padding: 2px 6px;
-  font-size: 12px;
-  color: var(--text-faint);
+.account-usage-bar.full span {
+  background: var(--danger);
 }
 
-.sidebar-foot .sidebar-backup-off:hover {
-  color: var(--danger);
+.account-menu a,
+.account-menu-links a {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 5px;
+  font-size: 13px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.account-menu-links a:hover {
+  background: var(--hover);
 }
 
 .doc-more-menu .doc-more-line {
@@ -2130,13 +2965,13 @@ button {
     transform: none;
   }
   .sidebar,
+  .sidebar-resizer,
   .sidebar-open,
   .app-left,
   .divider,
   .doc-bar,
   .doc-props-bar,
   .doc-props,
-  .doc-keywords,
   .doc-children,
   .bn-side-menu,
   .bn-formatting-toolbar,
@@ -2306,8 +3141,8 @@ button {
   box-shadow: 8px 0 24px rgba(20, 22, 26, 0.16);
 }
 
-/* 폰에서 문서가 화면을 다 쓸 때는 사이드바 버튼이 문서 위 왼쪽에 오므로 문서 버튼을 옆으로 비킨다. */
-.app-body.mobile.doc-wide .doc-bar-left {
+/* 문서가 화면을 다 쓸 때는 사이드바 버튼이 문서 위 왼쪽에 오므로 문서 버튼을 옆으로 비킨다. */
+.sidebar-open ~ .doc-bar-left {
   left: 46px;
 }
 
@@ -2316,8 +3151,7 @@ button {
 @media (max-width: 700px) {
   .doc-title,
   .doc-props,
-  .doc-props-bar,
-  .doc-keywords {
+  .doc-props-bar {
     padding-left: 24px;
     padding-right: 24px;
   }
@@ -2343,4 +3177,81 @@ button {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* 코드 블록: 기본(검은 바탕)은 문서에서 너무 튀어서 연한 회색 바탕에 어두운 글자로 바꾼다. */
+.bn-block-content[data-content-type="codeBlock"] {
+  color: var(--text);
+  background-color: var(--bg-soft);
+  border: 1px solid var(--line);
+  /* 위아래 문단과 너무 붙어 보여서 바깥 여백을 둔다. */
+  margin: 12px 0;
+}
+.bn-block-content[data-content-type="codeBlock"] > pre {
+  --bn-suggestion-surface: var(--bg-soft);
+  /* 위아래 여백이 너무 넓어서 줄인다(좌우는 그대로). */
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+/* 정하지 않으면 한글 윈도우에서 굴림체로 나온다. 한글은 본문 글씨체를 쓴다. */
+.bn-editor pre,
+.bn-editor code {
+  font-family: Consolas, Menlo, var(--font), monospace;
+}
+.bn-block-content[data-content-type="codeBlock"] > div > select {
+  color: var(--text-soft);
+}
+
+/* 문서화한 항목 표시. 트리와 목록에서 제목 뒤에 작은 문서 아이콘을 붙인다. */
+.doc-mark {
+  position: relative;
+  padding: 0;
+  display: inline-flex;
+  flex: none;
+  border-radius: 4px;
+  margin-left: 6px;
+  vertical-align: -2px;
+  color: var(--text-faint);
+}
+
+/* 아이콘은 작게 두고 누르는 자리만 넓힌다. */
+.doc-mark::after {
+  content: "";
+  position: absolute;
+  inset: -6px -7px;
+}
+
+.doc-mark:hover,
+.doc-mark.open {
+  color: var(--accent);
+}
+
+.outline-row .doc-mark {
+  margin-top: 5px;
+  margin-left: -3px;
+}
+
+.outline-row.outline-root .doc-mark {
+  margin-top: 11px;
+}
+
+.outline-root .doc-mark svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 사이드바 위 '새 문서', '새 마인드맵' 버튼 아이콘은 옆 '새 그룹' 아이콘과 같은 색으로 */
+.sidebar-head .sidebar-topic-icon {
+  color: inherit;
+}
+
+/* 사이드바 위 새 마인드맵·새 문서·⋯ 버튼.
+   아이콘끼리 한 묶음으로 보이게 누르는 칸의 폭만 좁힌다. */
+.sidebar-actions button {
+  width: 28px;
+}
+
+.sidebar-actions button svg {
+  width: 19px;
+  height: 19px;
 }

@@ -119,8 +119,8 @@ export function AllDocs({ workspace, onOpen, onClose, focusKey }: Props) {
             }
           }}
         />
-        {q && texts === null && <div className="all-docs-note">문서 내용을 읽는 중이에요…</div>}
-        {q && shown.length === 0 && <div className="all-docs-note">찾는 문서가 없어요.</div>}
+        {q && texts === null && <div className="all-docs-note">문서 내용을 읽는 중입니다…</div>}
+        {q && shown.length === 0 && <div className="all-docs-note">찾는 문서가 없습니다.</div>}
         <ul className="all-docs-list">
           {shown.map(({ row, preview }) => (
             <li key={row.nodeId}>

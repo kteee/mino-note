@@ -65,6 +65,8 @@ export async function saveDocHtml(
   // 편집용 안내 문구(눌러서 수식 고치기 등)와 편집 표시는 뺀다.
   box.querySelectorAll("[title]").forEach((el) => el.removeAttribute("title"));
   box.querySelectorAll("[data-editable]").forEach((el) => el.removeAttribute("data-editable"));
+  // 사용법 사진처럼 이 사이트 안에 있는 사진은 파일에서도 보이게 전체 주소로 바꾼다.
+  box.querySelectorAll("img").forEach((img) => img.setAttribute("src", img.src));
   box.querySelectorAll<HTMLElement>('[data-inline-content-type="nodeLink"]').forEach((el) => {
     const id = el.getAttribute("data-node-id") ?? "";
     const name = titleOf(id);

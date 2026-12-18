@@ -14,9 +14,7 @@ import {
   BlockColorsItem,
   blockTypeSelectItems,
   DragHandleMenu,
-  FormattingToolbar,
   FormattingToolbarController,
-  getFormattingToolbarItems,
   RemoveBlockItem,
   TableColumnHeaderItem,
   TableRowHeaderItem,
@@ -34,13 +32,16 @@ import {
   usePortalElement,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/mantine";
+import { installMergeFix } from "./tableMergeFix";
 import { loadDoc, SAVE_ERROR, saveDoc } from "../data/db";
-import { READ_ONLY } from "../config";
 import { docSchema, NodeLinkContext } from "./NodeLink";
 import { capHeadingLevels } from "../model/docBlocks";
 import { MATH_TEMPLATES, toLatex } from "../model/mathInput";
 import { openNextInsertedMath } from "./InlineMath";
 import { DocToc } from "./DocToc";
+import { shrinkImage } from "./shrinkImage";
+import { storedBytes } from "../data/db";
+import { USAGE_LIMIT, embeddedBytes, formatBytes } from "../data/usage";
 
 const SAVE_DELAY = 400;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -50,26 +51,31 @@ export type EditorHandle = RefObject<BlockNoteEditor<any, any, any> | null>;
 interface Props {
   nodeId: string;
   handle: EditorHandle;
+  /** 문서를 지울 때, 아직 저장하지 않은 글을 버리는 함수를 여기에 둔다. */
+  discard: RefObject<(() => void) | null>;
   onError: (message: string) => void;
   /** 문서를 저장한 뒤 부른다. 고친 시각을 남기는 데 쓴다. */
   onSaved: (nodeId: string) => void;
-  /** 글자를 끌어 고른 뒤 '키워드 등록'을 누르면 부른다. */
-  onAddKeyword: (text: string) => void;
 }
 
-function readAsDataUrl(file: File): Promise<string> {
-  if (file.size > MAX_FILE_BYTES) {
-    return Promise.reject(new Error("10MB가 넘는 파일은 넣을 수 없어요."));
+/** 문서에 넣을 파일을 글자(data URL)로 바꾼다. 사진은 줄이고, 저장 공간 한도를 넘으면 넣지 않는다. */
+async function readAsDataUrl(file: File): Promise<string> {
+  const blob = await shrinkImage(file);
+  if (blob.size > MAX_FILE_BYTES) throw new Error("10MB가 넘는 파일은 넣을 수 없습니다.");
+  if ((await storedBytes()) + embeddedBytes(blob.size) > USAGE_LIMIT) {
+    throw new Error(
+      `저장 공간 ${formatBytes(USAGE_LIMIT)}를 모두 사용했습니다. 사진이나 파일을 지운 뒤 다시 시도해 주세요.`,
+    );
   }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
     reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blob);
   });
 }
 
-export function DocEditor({ nodeId, handle, onError, onSaved, onAddKeyword }: Props) {
+export function DocEditor({ nodeId, handle, discard, onError, onSaved }: Props) {
   const [initial, setInitial] = useState<unknown[] | null | undefined>(undefined);
 
   useEffect(() => {
@@ -78,7 +84,7 @@ export function DocEditor({ nodeId, handle, onError, onSaved, onAddKeyword }: Pr
       .then((doc) => {
         if (!cancelled) setInitial(doc ?? null);
       })
-      .catch(() => onError("문서를 불러오지 못했어요."));
+      .catch(() => onError("문서를 불러오지 못했습니다."));
     return () => {
       cancelled = true;
     };
@@ -90,9 +96,9 @@ export function DocEditor({ nodeId, handle, onError, onSaved, onAddKeyword }: Pr
       nodeId={nodeId}
       initial={initial}
       handle={handle}
+      discard={discard}
       onError={onError}
       onSaved={onSaved}
-      onAddKeyword={onAddKeyword}
     />
   );
 }
@@ -101,8 +107,10 @@ interface LoadedProps extends Props {
   initial: unknown[] | null;
 }
 
-function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword }: LoadedProps) {
+function LoadedEditor({ nodeId, initial, handle, discard, onError, onSaved }: LoadedProps) {
   const { targets } = useContext(NodeLinkContext);
+  const errorRef = useRef(onError);
+  errorRef.current = onError;
   const editor = useCreateBlockNote({
     schema: docSchema,
     initialContent: initial?.length
@@ -126,20 +134,31 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
         colors: { ...ko.color_picker.colors, default: "기본" },
       },
     },
-    uploadFile: readAsDataUrl,
+    // 넣지 못한 까닭을 알린다. 편집기는 실패를 따로 보여 주지 않는다.
+    uploadFile: (file: File) =>
+      readAsDataUrl(file).catch((e: Error) => {
+        errorRef.current(e.message || "파일을 넣지 못했습니다.");
+        throw e;
+      }),
     // 표의 첫 행·첫 열을 제목 칸으로 켜고 끌 수 있게 한다. 끌기 아이콘 메뉴와 표 행·열 메뉴에 나온다.
-    tables: { headers: true },
+    tables: { headers: true, splitCells: true },
   });
   const pending = useRef<unknown[] | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  installMergeFix(editor);
   const flushRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     handle.current = editor;
+    discard.current = () => {
+      window.clearTimeout(timer.current);
+      pending.current = null;
+    };
     return () => {
       handle.current = null;
+      discard.current = null;
     };
-  }, [editor, handle]);
+  }, [editor, handle, discard]);
 
   useEffect(() => {
     const flush = () => {
@@ -186,7 +205,6 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
         slashMenu={false}
         formattingToolbar={false}
         theme="light"
-        editable={!READ_ONLY}
         onChange={() => {
           pending.current = editor.document;
           window.clearTimeout(timer.current);
@@ -196,15 +214,8 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
         {/* '@'를 치면 같은 주제의 다른 항목을 골라 링크로 넣는다. */}
         {/* 끌기 아이콘 메뉴: 색은 빼고, 표 제목 행·열과 삭제만 둔다. */}
         <SideMenuController sideMenu={DocSideMenu} />
-        {/* 글자를 고르면 뜨는 도구 막대. 맨 끝에 '키워드 등록'을 더한다. */}
-        <FormattingToolbarController
-          formattingToolbar={() => (
-            <FormattingToolbar>
-              {getFormattingToolbarItems()}
-              <KeywordButton key="keyword" onAdd={onAddKeyword} />
-            </FormattingToolbar>
-          )}
-        />
+        {/* 글자를 고르면 뜨는 도구 막대 */}
+        <FormattingToolbarController />
         {/* / 메뉴. 기본은 제목 4가 '소제목' 묶음에 따로 있어서 제목 3 바로 아래로 옮긴다. */}
         <SuggestionMenuController
           triggerCharacter="/"
@@ -232,22 +243,6 @@ function LoadedEditor({ nodeId, initial, handle, onError, onSaved, onAddKeyword 
       </BlockNoteView>
       <DocToc editor={editor} />
     </div>
-  );
-}
-
-/** 고른 글자를 이 문서의 키워드로 등록하는 도구 막대 버튼 */
-function KeywordButton({ onAdd }: { onAdd: (text: string) => void }) {
-  const editor = useBlockNoteEditor();
-  const Components = useComponentsContext()!;
-  return (
-    <Components.FormattingToolbar.Button
-      className="bn-button keyword-button"
-      mainTooltip="고른 글자를 키워드로 등록"
-      label="키워드 등록"
-      onClick={() => onAdd(editor.getSelectedText())}
-    >
-      키워드 등록
-    </Components.FormattingToolbar.Button>
   );
 }
 

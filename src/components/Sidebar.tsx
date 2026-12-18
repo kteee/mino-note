@@ -1,27 +1,50 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { Topic } from "../model/tree";
-import type { Group } from "../model/workspace";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { isSingle, type Topic, type TopicKind } from "../model/tree";
+import { sectionOrder, UNGROUPED, type Group } from "../model/workspace";
+import {
+  dragSection,
+  emptyKey,
+  headKey,
+  hitRow,
+  layoutTops,
+  placeRow,
+  rowKey,
+  type DragSection,
+} from "../model/dragLayout";
 import type { WorkspaceActions } from "../data/useWorkspace";
-import { READ_ONLY } from "../config";
-import { CLOUD, signOut } from "../data/firebase";
-import { SidebarIcon } from "./SidebarIcon";
+import { GUEST } from "../config";
+import { CLOUD, signIn, signOut } from "../data/firebase";
+import { AccountMenu } from "./AccountMenu";
+import { ContactModal } from "./ContactModal";
+import { GroupNameModal } from "./GroupNameModal";
+import { DocShape, MindmapShape, NewDocShape } from "./ViewIcons";
+import { PanelIcon } from "./SidebarIcon";
 import { holdToDrag } from "./holdToDrag";
-import type { AutoBackup } from "../data/autoBackup";
 
 interface Props {
   topics: Topic[];
   groups: Group[];
   ungroupedCollapsed: boolean;
+  ungroupedAt: number | undefined;
   /** 지금 열린 주제. '모든 문서'를 보는 중이면 null */
   activeId: string | null;
   actions: WorkspaceActions;
-  onCreated: (rootId: string) => void;
+  onCreated: (rootId: string, kind?: TopicKind) => void;
   /** 주제를 골랐을 때('모든 문서'에서 주제 화면으로 돌아간다) */
   onTopicOpen: () => void;
   onAllDocs: () => void;
   /** 주제를 지우고 되돌리기를 띄운다 */
   onDeleteTopic: (id: string) => void;
-  backup: AutoBackup;
+  onWithdraw: () => void;
   onError: (message: string) => void;
   onCollapse: () => void;
 }
@@ -32,17 +55,22 @@ interface Dragged {
   title: string;
 }
 
-/** 놓을 자리 표시. key는 표시할 줄을 가리킨다. */
-interface Mark {
-  key: string;
-  place: "before" | "after" | "inside";
+/** 사이드바에서 여는 작은 메뉴. head: 맨 위 ⋯, add: 그룹의 +('그룹 없음'은 빈 groupId), group: 그룹의 ⋯ */
+interface Menu {
+  kind: "head" | "add" | "group";
+  groupId: string;
+  x: number;
+  y: number;
 }
-
-type Target =
-  | { kind: "topic"; groupId: string | null; beforeId: string | null; mark: Mark }
-  | { kind: "group"; beforeId: string | null; mark: Mark };
+const MENU_WIDTH = 150;
 
 const DRAG_THRESHOLD = 5;
+/** 그룹을 누르고 이만큼 기다렸다 접는다. 더블클릭으로 이름을 고칠 때 목록이 접혔다 펴지지 않게 한다. */
+const DOUBLE_CLICK_MS = 220;
+/** 목록 옆으로 이만큼 벗어나면 옮기지 않은 것으로 본다. */
+const DRAG_SIDE_SLACK = 60;
+/** 끌던 주제를 빼서 그룹이 비면 '비어 있음'이 차지할 높이 */
+const EMPTY_HEIGHT = 28;
 const titleOf = (t: Topic) => t.nodes[t.rootId].title || "제목 없음";
 const nameOf = (g: Group) => g.name || "이름 없는 그룹";
 
@@ -50,164 +78,263 @@ export function Sidebar({
   topics,
   groups,
   ungroupedCollapsed,
+  ungroupedAt,
   activeId,
   onTopicOpen,
   onAllDocs,
   onDeleteTopic,
-  backup,
+  onWithdraw,
   actions,
   onCreated,
   onError,
   onCollapse,
 }: Props) {
-  const fileRef = useRef<HTMLInputElement>(null);
   const justDragged = useRef(false);
-  const [mark, setMark] = useState<Mark | null>(null);
-  const [ghost, setGhost] = useState<{ x: number; y: number; title: string } | null>(null);
-  const [editingGroup, setEditingGroup] = useState<string | null>(null);
+  const foldTimer = useRef<number | undefined>(undefined);
+  const listRef = useRef<HTMLElement>(null);
+  const [ghost, setGhost] = useState<(Dragged & { x: number; y: number }) | null>(null);
+  /** 끌기 시작할 때 잰 칸과 줄 */
+  const measured = useRef<DragSection[] | null>(null);
+  /** 끄는 동안 줄마다 움직일 거리, 비어 보일 그룹, 넣을 접힌 그룹 */
+  const [shift, setShift] = useState<{
+    by: Map<string, number>;
+    filled: Set<string>;
+    into: string | null;
+  } | null>(null);
+  /** 더블클릭해서 그 자리에서 이름을 고치는 중인 줄(주제나 그룹의 id) */
+  const [renaming, setRenaming] = useState<string | null>(null);
+  /** 그룹 이름 창. id가 null이면 새 그룹 */
+  const [naming, setNaming] = useState<{ id: string | null } | null>(null);
+  const closeNaming = useCallback(() => setNaming(null), []);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const toggleMenu = (e: ReactMouseEvent, kind: Menu["kind"], groupId = "") => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const same = menu?.kind === kind && menu.groupId === groupId;
+    const x = Math.min(r.left, window.innerWidth - MENU_WIDTH - 8);
+    setMenu(same ? null : { kind, groupId, x, y: r.bottom + 4 });
+  };
+
+  const create = (kind: TopicKind, groupId?: string) =>
+    onCreated(actions.createTopic(groupId, kind), kind);
+
+  useEffect(() => {
+    if (!menu) return;
+    const outside = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.(".sidebar-menu, [data-menu-button]")) setMenu(null);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    window.addEventListener("pointerdown", outside, true);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [menu]);
 
   const ungrouped = topics.filter((t) => !t.groupId);
   /** 그룹을 하나도 안 쓰면 '그룹 없음' 머리줄 없이 주제만 보여준다. */
   const showUngroupedHead = groups.length > 0;
+  /**
+   * 그룹이 있으면 '그룹 없음' 칸은 안에 주제가 있을 때만 보인다.
+   * 주제를 끄는 동안에는 그룹 밖으로 꺼낼 수 있게 잠깐 보여 준다.
+   */
+  const showUngrouped = !showUngroupedHead || ungrouped.length > 0 || ghost?.kind === "topic";
+  const savedOrder = sectionOrder({ groups, ungroupedAt });
+  /** 끄는 동안만 잠깐 보이는 '그룹 없음'은 다른 줄을 밀지 않게 맨 아래에 둔다. */
+  const ungroupedIsTemporary = showUngroupedHead && ungrouped.length === 0;
+  const order = ungroupedIsTemporary
+    ? [...savedOrder.filter((id) => id !== UNGROUPED), UNGROUPED]
+    : savedOrder;
   const membersOf = (groupId: string | null) =>
     topics.filter((t) => (t.groupId ?? null) === groupId);
-  const markClass = (key: string) => (mark?.key === key ? `drop-${mark.place}` : "");
 
-  const findTarget = (dragged: Dragged, x: number, y: number): Target | null => {
-    const el = document.elementFromPoint(x, y);
-    if (!el?.closest(".sidebar-list")) return null;
-
-    if (dragged.kind === "topic") {
-      const row = el.closest<HTMLElement>("[data-topic-id]");
-      if (row) {
-        const id = row.dataset.topicId!;
-        if (id === dragged.id) return null;
-        const groupId = row.dataset.topicGroup || null;
-        const r = row.getBoundingClientRect();
-        if (y < r.top + r.height / 2) {
-          return {
-            kind: "topic",
-            groupId,
-            beforeId: id,
-            mark: { key: `topic:${id}`, place: "before" },
-          };
-        }
-        const rest = membersOf(groupId).filter((t) => t.id !== dragged.id);
-        const next = rest[rest.findIndex((t) => t.id === id) + 1]?.id ?? null;
-        return {
-          kind: "topic",
-          groupId,
-          beforeId: next,
-          mark: { key: `topic:${id}`, place: "after" },
-        };
-      }
-      const head = el.closest<HTMLElement>("[data-group-id]");
-      if (head) {
-        // '그룹 없음' 머리줄은 빈 groupId를 가진다.
-        const groupId = head.dataset.groupId || null;
-        return {
-          kind: "topic",
-          groupId,
-          beforeId: null,
-          mark: { key: `group:${groupId ?? ""}`, place: "inside" },
-        };
-      }
-      return null;
+  // 끌기를 시작하면 칸과 줄의 높이를 한 번 재 둔다.
+  const dragging = ghost !== null;
+  useLayoutEffect(() => {
+    if (!dragging) {
+      measured.current = null;
+      return;
     }
-
-    const others = groups.filter((g) => g.id !== dragged.id);
-    const section = el.closest<HTMLElement>("[data-section]");
-    if (section) {
-      const id = section.dataset.section!;
-      if (id === dragged.id) return null;
-      const r = section.getBoundingClientRect();
-      if (y < r.top + r.height / 2) {
-        return { kind: "group", beforeId: id, mark: { key: `section:${id}`, place: "before" } };
-      }
-      const next = others[others.findIndex((g) => g.id === id) + 1]?.id ?? null;
-      return { kind: "group", beforeId: next, mark: { key: `section:${id}`, place: "after" } };
-    }
-    // 그룹 밖 주제들 위에 놓으면 맨 앞 그룹이 된다.
-    if (el.closest("[data-ungrouped]") && others.length > 0) {
+    let bottom = 0;
+    const list = listRef.current!;
+    const origin = list.getBoundingClientRect().top - list.scrollTop;
+    const height = (el: Element | null) => el?.getBoundingClientRect().height ?? 0;
+    measured.current = [...list.querySelectorAll<HTMLElement>("[data-section]")].map((el) => {
+      const box = el.getBoundingClientRect();
+      const gap = box.top - origin - bottom;
+      bottom = box.bottom - origin;
+      const id = el.dataset.section!;
+      const empty = el.querySelector(".sidebar-empty");
       return {
-        kind: "group",
-        beforeId: others[0].id,
-        mark: { key: `section:${others[0].id}`, place: "before" },
+        id,
+        gap,
+        head: height(el.querySelector(".sidebar-group-head")),
+        rows: [...el.querySelectorAll<HTMLElement>("[data-topic-id]")].map((row) => ({
+          id: row.dataset.topicId!,
+          height: height(row),
+        })),
+        empty: empty ? height(empty) : id === UNGROUPED ? 0 : EMPTY_HEIGHT,
+        collapsed: el.hasAttribute("data-collapsed"),
       };
-    }
-    return null;
+    });
+  }, [dragging]);
+
+  /** 끄는 동안 비켜서는 만큼 줄을 옮겨 그린다. */
+  const shiftStyle = (key: string): CSSProperties | undefined => {
+    const by = shift?.by.get(key);
+    return by ? { transform: `translateY(${by}px)` } : undefined;
   };
+  const sourceClass = (kind: Dragged["kind"], id: string) =>
+    ghost?.kind === kind && ghost.id === id ? "drag-source" : "";
 
   const startDrag = (e: ReactPointerEvent, dragged: Dragged) => {
-    if (READ_ONLY || e.button !== 0) return;
+    if (e.button !== 0) return;
     const startX = e.clientX;
     const startY = e.clientY;
-    let dragging = false;
-    let target: Target | null = null;
+    let started = false;
+    /** 지금 보이는 순서와, 넣으려는 접힌 그룹 */
+    let preview: DragSection[] | null = null;
+    let into: string | null = null;
     const hold = holdToDrag(e, DRAG_THRESHOLD, () => {
-      dragging = true;
-      setGhost({ x: startX, y: startY, title: dragged.title });
+      started = true;
+      setGhost({ ...dragged, x: startX, y: startY });
     });
+
+    const follow = (x: number, y: number) => {
+      const base = measured.current;
+      const list = listRef.current;
+      if (!base || !list) return;
+      const box = list.getBoundingClientRect();
+      const contentY = y - box.top + list.scrollTop;
+      const outside =
+        x < box.left - DRAG_SIDE_SLACK ||
+        x > box.right + DRAG_SIDE_SLACK ||
+        y < box.top ||
+        y > box.bottom;
+      const before = preview ?? base;
+      into = null;
+      if (outside) {
+        preview = base;
+      } else if (dragged.kind === "group") {
+        preview = dragSection(before, dragged.id, contentY);
+      } else {
+        const hit = hitRow(before, dragged.id, contentY);
+        preview =
+          hit?.kind === "place" ? placeRow(before, dragged.id, hit.sectionId, hit.index) : before;
+        if (hit?.kind === "into") into = hit.sectionId;
+      }
+      const from = layoutTops(base);
+      const to = layoutTops(preview);
+      setShift({
+        by: new Map([...to].map(([key, top]) => [key, top - (from.get(key) ?? top)])),
+        filled: new Set(preview.filter((s) => s.rows.length > 0).map((s) => s.id)),
+        into,
+      });
+    };
 
     const move = (ev: PointerEvent) => {
       if (!hold.check(ev)) return;
-      if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD)
-        return;
-      dragging = true;
-      setGhost({ x: ev.clientX, y: ev.clientY, title: dragged.title });
-      target = findTarget(dragged, ev.clientX, ev.clientY);
-      setMark(target?.mark ?? null);
+      if (!started && Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD) return;
+      started = true;
+      setGhost({ ...dragged, x: ev.clientX, y: ev.clientY });
+      follow(ev.clientX, ev.clientY);
     };
-    const up = () => {
+    const finish = (drop: boolean) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("pointercancel", cancel);
       hold.dispose();
-      if (!dragging) return;
+      if (!started) return;
+      const base = measured.current;
       setGhost(null);
-      setMark(null);
+      setShift(null);
       // 끌기를 마친 손을 뗄 때 생기는 클릭은 무시한다.
       justDragged.current = true;
       window.setTimeout(() => (justDragged.current = false));
-      if (target?.kind === "topic") actions.moveTopic(dragged.id, target.groupId, target.beforeId);
-      if (target?.kind === "group") actions.moveGroup(dragged.id, target.beforeId);
+      if (!drop || !base || !preview) return;
+
+      if (dragged.kind === "group") {
+        const at = preview.findIndex((s) => s.id === dragged.id);
+        if (at !== base.findIndex((s) => s.id === dragged.id))
+          actions.moveGroup(dragged.id, preview[at + 1]?.id ?? null);
+        return;
+      }
+      const spot = (sections: DragSection[]) => {
+        const section = sections.find((s) => s.rows.some((r) => r.id === dragged.id));
+        const at = section?.rows.findIndex((r) => r.id === dragged.id) ?? -1;
+        return { id: section?.id ?? UNGROUPED, beforeId: section?.rows[at + 1]?.id ?? null };
+      };
+      const was = spot(base);
+      const now = into === null ? spot(preview) : { id: into, beforeId: null };
+      if (into === null && was.id === now.id && was.beforeId === now.beforeId) return;
+      // 맨 아래에 잠깐 보이던 '그룹 없음'에 놓았으면 그 자리를 그대로 쓴다.
+      if (now.id === UNGROUPED && ungroupedIsTemporary) actions.moveGroup(UNGROUPED, null);
+      actions.moveTopic(dragged.id, now.id || null, now.beforeId);
     };
+    const up = () => finish(true);
+    const cancel = () => finish(false);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
+    window.addEventListener("pointercancel", cancel);
   };
 
   const unlessDragged = (fn: () => void) => () => {
     if (!justDragged.current) fn();
   };
 
+  const deleteGroup = (g: Group) => {
+    const count = membersOf(g.id).length;
+    if (
+      count === 0 ||
+      window.confirm(
+        `'${nameOf(g)}' 그룹을 삭제하시겠습니까? 안의 주제 ${count}개는 그룹 밖으로 이동합니다.`,
+      )
+    ) {
+      actions.deleteGroup(g.id);
+    }
+  };
+
   const renderTopic = (t: Topic) => (
     <div
       key={t.id}
-      className={`sidebar-row ${t.id === activeId ? "current" : ""} ${showUngroupedHead ? "in-group" : ""} ${markClass(`topic:${t.id}`)}`}
+      className={`sidebar-row ${t.id === activeId ? "current" : ""} ${showUngroupedHead ? "in-group" : ""} ${sourceClass("topic", t.id)}`}
       data-topic-id={t.id}
-      data-topic-group={t.groupId ?? ""}
+      style={shiftStyle(rowKey(t.id))}
     >
-      <button
-        className="sidebar-topic"
-        onPointerDown={(e) => startDrag(e, { kind: "topic", id: t.id, title: titleOf(t) })}
-        onClick={unlessDragged(() => {
-          actions.switchTopic(t.id);
-          onTopicOpen();
-        })}
-      >
-        <TopicIcon single={t.nodes[t.rootId].children.length === 0} />
-        <span className="sidebar-topic-name">{titleOf(t)}</span>
-      </button>
-      {!READ_ONLY && (
+      {renaming === t.id ? (
+        <div className="sidebar-topic">
+          <TopicIcon single={isSingle(t)} />
+          <RowNameInput
+            initial={t.nodes[t.rootId].title}
+            label="문서 이름"
+            placeholder={titleOf(t)}
+            onDone={(name) => {
+              setRenaming(null);
+              if (name) actions.rename(t.rootId, name);
+            }}
+          />
+        </div>
+      ) : (
         <button
-          className="sidebar-delete"
-          aria-label={`${titleOf(t)} 삭제`}
-          onClick={() => onDeleteTopic(t.id)}
+          className="sidebar-topic"
+          onPointerDown={(e) => startDrag(e, { kind: "topic", id: t.id, title: titleOf(t) })}
+          onClick={unlessDragged(() => {
+            actions.switchTopic(t.id);
+            onTopicOpen();
+          })}
+          onDoubleClick={() => setRenaming(t.id)}
         >
-          ×
+          <TopicIcon single={isSingle(t)} />
+          <span className="sidebar-topic-name">{titleOf(t)}</span>
         </button>
       )}
+      <button
+        className="sidebar-delete"
+        aria-label={`${titleOf(t)} 삭제`}
+        onClick={() => onDeleteTopic(t.id)}
+      >
+        ×
+      </button>
     </div>
   );
 
@@ -216,116 +343,163 @@ export function Sidebar({
     return (
       <div
         key={g.id}
-        className={`sidebar-group ${markClass(`section:${g.id}`)}`}
+        className={`sidebar-group ${sourceClass("group", g.id)}`}
         data-section={g.id}
+        data-collapsed={g.collapsed || undefined}
       >
         <div
-          className={`sidebar-row sidebar-group-head ${markClass(`group:${g.id}`)}`}
-          data-group-id={g.id}
+          className={`sidebar-row sidebar-group-head ${menu?.groupId === g.id ? "menu-open" : ""} ${shift?.into === g.id ? "drop-into" : ""}`}
+          style={shiftStyle(headKey(g.id))}
         >
-          {editingGroup === g.id ? (
-            <GroupNameInput
-              initial={g.name}
-              onDone={(name) => {
-                setEditingGroup(null);
-                if (name !== null) actions.renameGroup(g.id, name.trim());
-              }}
-            />
+          {renaming === g.id ? (
+            <div className="sidebar-group-toggle">
+              <RowNameInput
+                initial={g.name}
+                label="그룹 이름"
+                placeholder={nameOf(g)}
+                onDone={(name) => {
+                  setRenaming(null);
+                  if (name) actions.renameGroup(g.id, name);
+                }}
+              />
+              {g.collapsed && members.length > 0 && (
+                <span className="sidebar-count">{members.length}</span>
+              )}
+              <Caret collapsed={g.collapsed ?? false} />
+            </div>
           ) : (
             <button
               className="sidebar-group-toggle"
               aria-expanded={!g.collapsed}
-              title="더블클릭으로 이름 바꾸기"
               onPointerDown={(e) => startDrag(e, { kind: "group", id: g.id, title: nameOf(g) })}
-              onClick={unlessDragged(() => actions.setGroupCollapsed(g.id, !g.collapsed))}
+              onClick={(e) => {
+                const second = e.detail > 1;
+                unlessDragged(() => {
+                  window.clearTimeout(foldTimer.current);
+                  if (second) return;
+                  const fold = () => actions.setGroupCollapsed(g.id, !g.collapsed);
+                  // 키보드로 누른 것(detail 0)은 기다릴 더블클릭이 없다.
+                  if (e.detail === 0) fold();
+                  else foldTimer.current = window.setTimeout(fold, DOUBLE_CLICK_MS);
+                })();
+              }}
               onDoubleClick={() => {
-                if (READ_ONLY) return;
-                // 더블클릭의 두 번 클릭이 접기를 두 번 바꾸므로 펼친 상태로 되돌린다.
-                actions.setGroupCollapsed(g.id, false);
-                setEditingGroup(g.id);
+                window.clearTimeout(foldTimer.current);
+                setRenaming(g.id);
               }}
             >
-              <span className="sidebar-caret">{g.collapsed ? "▸" : "▾"}</span>
               <span className={`sidebar-group-name ${g.name ? "" : "untitled"}`}>{nameOf(g)}</span>
               {g.collapsed && members.length > 0 && (
                 <span className="sidebar-count">{members.length}</span>
               )}
+              <Caret collapsed={g.collapsed ?? false} />
             </button>
           )}
-          {!READ_ONLY && (
-            <>
-              <button
-                className="sidebar-delete sidebar-add"
-                aria-label={`${nameOf(g)}에 새 주제`}
-                onClick={() => onCreated(actions.createTopic(g.id))}
-              >
-                +
-              </button>
-              <button
-                className="sidebar-delete"
-                aria-label={`${nameOf(g)} 그룹 삭제`}
-                onClick={() => {
-                  if (
-                    members.length === 0 ||
-                    window.confirm(
-                      `'${nameOf(g)}' 그룹을 지울까요? 안의 주제 ${members.length}개는 그룹 밖으로 나와요.`,
-                    )
-                  ) {
-                    actions.deleteGroup(g.id);
-                  }
-                }}
-              >
-                ×
-              </button>
-            </>
-          )}
+          <button
+            className="sidebar-delete sidebar-add"
+            aria-label={`${nameOf(g)}에 새 주제`}
+            aria-haspopup="menu"
+            data-menu-button
+            onClick={(e) => toggleMenu(e, "add", g.id)}
+          >
+            <PlusIcon />
+          </button>
+          <button
+            className="sidebar-delete sidebar-add"
+            aria-label={`${nameOf(g)} 그룹 메뉴`}
+            aria-haspopup="menu"
+            data-menu-button
+            onClick={(e) => toggleMenu(e, "group", g.id)}
+          >
+            <DotsIcon size={16} />
+          </button>
         </div>
         {!g.collapsed && members.map(renderTopic)}
+        {!g.collapsed && members.length === 0 && (
+          <div
+            className={`sidebar-empty ${shift?.filled.has(g.id) ? "filled" : ""}`}
+            style={shiftStyle(emptyKey(g.id))}
+          >
+            비어 있음
+          </div>
+        )}
       </div>
     );
   };
 
+  const groupById = new Map(groups.map((g) => [g.id, g]));
+
+  const renderUngrouped = () =>
+    showUngrouped && (
+      <div
+        key="ungrouped"
+        className={`sidebar-group ${sourceClass("group", UNGROUPED)}`}
+        data-section={UNGROUPED}
+        data-collapsed={(showUngroupedHead && ungroupedCollapsed) || undefined}
+      >
+        {showUngroupedHead && (
+          <div
+            className={`sidebar-row sidebar-group-head ${menu?.kind === "add" && menu.groupId === UNGROUPED ? "menu-open" : ""} ${shift?.into === UNGROUPED ? "drop-into" : ""}`}
+            style={shiftStyle(headKey(UNGROUPED))}
+          >
+            <button
+              className="sidebar-group-toggle"
+              aria-expanded={!ungroupedCollapsed}
+              onPointerDown={(e) =>
+                startDrag(e, {
+                  kind: "group",
+                  id: UNGROUPED,
+                  title: "그룹 없음",
+                })
+              }
+              onClick={unlessDragged(() => actions.setUngroupedCollapsed(!ungroupedCollapsed))}
+            >
+              <span className="sidebar-group-name">그룹 없음</span>
+              {ungroupedCollapsed && ungrouped.length > 0 && (
+                <span className="sidebar-count">{ungrouped.length}</span>
+              )}
+              <Caret collapsed={ungroupedCollapsed} />
+            </button>
+            <button
+              className="sidebar-delete sidebar-add"
+              aria-label="그룹 없이 새 주제"
+              aria-haspopup="menu"
+              data-menu-button
+              onClick={(e) => toggleMenu(e, "add", UNGROUPED)}
+            >
+              <PlusIcon />
+            </button>
+          </div>
+        )}
+        {!(showUngroupedHead && ungroupedCollapsed) && ungrouped.map(renderTopic)}
+      </div>
+    );
+
   return (
     <aside className="sidebar">
       <div className="sidebar-head">
-        <button aria-label="사이드바 접기" title="사이드바 접기" onClick={onCollapse}>
-          <SidebarIcon open />
+        <button aria-label="사이드바 접기" data-tip="사이드바 접기" onClick={onCollapse}>
+          <PanelIcon />
         </button>
         <div className="sidebar-actions">
-          {!READ_ONLY && (
-            <>
-              <button
-                aria-label="새 주제"
-                title="새 주제"
-                onClick={() => onCreated(actions.createTopic())}
-              >
-                +
-              </button>
-              <button
-                aria-label="새 그룹"
-                title="새 그룹"
-                onClick={() => setEditingGroup(actions.createGroup())}
-              >
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                >
-                  <path
-                    d="M2 4.5V12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3.5H3A1 1 0 0 0 2 4.5Z"
-                    strokeLinejoin="round"
-                  />
-                  <path d="M8 7.25v3.5M6.25 9h3.5" strokeLinecap="round" />
-                </svg>
-              </button>
-            </>
-          )}
+          <button aria-label="새 문서" data-tip="새 문서" onClick={() => create("doc")}>
+            <NewDocIcon />
+          </button>
+          <button aria-label="새 마인드맵" data-tip="새 마인드맵" onClick={() => create("mindmap")}>
+            <TopicIcon single={false} />
+          </button>
+          <button
+            aria-label="더 보기"
+            data-tip="더 보기"
+            aria-haspopup="menu"
+            data-menu-button
+            onClick={(e) => toggleMenu(e, "head")}
+          >
+            <DotsIcon size={18} />
+          </button>
         </div>
       </div>
-      <button className={`sidebar-all ${activeId === null ? "current" : ""}`} onClick={onAllDocs}>
+      <button className="sidebar-all" onClick={onAllDocs}>
         <svg
           width="15"
           height="15"
@@ -338,123 +512,245 @@ export function Sidebar({
           <circle cx="7" cy="7" r="4.5" />
           <path d="M10.5 10.5 14 14" />
         </svg>
-        <span>모든 문서</span>
+        <span>검색</span>
         <kbd>Ctrl K</kbd>
       </button>
-      <nav className="sidebar-list">
-        <div data-ungrouped>
-          {showUngroupedHead && (
-            <div
-              className={`sidebar-row sidebar-group-head ${markClass("group:")}`}
-              data-group-id=""
-            >
-              <button
-                className="sidebar-group-toggle"
-                aria-expanded={!ungroupedCollapsed}
-                onClick={() => actions.setUngroupedCollapsed(!ungroupedCollapsed)}
-              >
-                <span className="sidebar-caret">{ungroupedCollapsed ? "▸" : "▾"}</span>
-                <span className="sidebar-group-name">그룹 없음</span>
-                {ungroupedCollapsed && ungrouped.length > 0 && (
-                  <span className="sidebar-count">{ungrouped.length}</span>
-                )}
-              </button>
-            </div>
-          )}
-          {!(showUngroupedHead && ungroupedCollapsed) && ungrouped.map(renderTopic)}
-        </div>
-        {groups.map(renderGroup)}
+      <nav ref={listRef} className={`sidebar-list ${dragging ? "dragging" : ""}`}>
+        {order.map((id) =>
+          id === UNGROUPED ? renderUngrouped() : renderGroup(groupById.get(id)!),
+        )}
       </nav>
+      {menu && (
+        <div
+          className="context-menu sidebar-menu"
+          role="menu"
+          style={{ left: menu.x, top: menu.y, width: MENU_WIDTH }}
+          onClick={() => setMenu(null)}
+        >
+          {menu.kind === "head" && (
+            <button role="menuitem" onClick={() => setNaming({ id: null })}>
+              + 새 그룹 추가
+            </button>
+          )}
+          {menu.kind === "add" &&
+            (["doc", "mindmap"] as const).map((kind) => (
+              <button
+                key={kind}
+                role="menuitem"
+                onClick={() => create(kind, menu.groupId || undefined)}
+              >
+                <TopicIcon single={kind === "doc"} />
+                {kind === "doc" ? "새 문서" : "새 마인드맵"}
+              </button>
+            ))}
+          {menu.kind === "group" && (
+            <>
+              <button role="menuitem" onClick={() => setNaming({ id: menu.groupId })}>
+                이름 수정
+              </button>
+              <button
+                role="menuitem"
+                className="danger"
+                onClick={() => {
+                  const group = groupById.get(menu.groupId);
+                  if (group) deleteGroup(group);
+                }}
+              >
+                그룹 삭제
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {naming && (
+        <GroupNameModal
+          name={naming.id === null ? undefined : (groupById.get(naming.id)?.name ?? "")}
+          onSave={(name) => actions.renameGroup(naming.id ?? actions.createGroup(), name)}
+          onClose={closeNaming}
+        />
+      )}
       {ghost && (
         <div className="drag-ghost" style={{ left: ghost.x + 12, top: ghost.y + 12 }}>
           {ghost.title}
         </div>
       )}
-      {READ_ONLY ? (
-        <div className="sidebar-foot sidebar-note">읽기 전용으로 공개한 공부 노트예요.</div>
+      {GUEST ? (
+        <GuestFoot onError={onError} />
       ) : (
-        <div className="sidebar-foot">
-          <BackupStatusRow backup={backup} />
-          <button
-            onClick={() =>
-              actions.exportBackup().catch(() => onError("백업 파일을 만들지 못했어요."))
-            }
-          >
-            백업 내보내기
-          </button>
-          <button onClick={() => fileRef.current?.click()}>백업 가져오기</button>
-          {CLOUD && (
-            <button
-              onClick={() => {
-                actions.flush();
-                signOut().then(() => window.location.reload());
-              }}
-            >
-              로그아웃
-            </button>
-          )}
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json"
-            hidden
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (!file) return;
-              if (!window.confirm("지금 노트를 모두 지우고 백업 내용으로 바꿀까요?")) return;
-              try {
-                await actions.importBackup(await file.text());
-              } catch {
-                onError("이 파일은 백업으로 읽을 수 없어요.");
-              }
+        CLOUD && (
+          <AccountMenu
+            onSignOut={() => {
+              actions.flush();
+              void signOut();
             }}
+            onWithdraw={onWithdraw}
           />
-        </div>
+        )
       )}
     </aside>
   );
 }
 
-function GroupNameInput({
+/** 로그인하지 않은 방문자에게 어디에 저장되는지 알려 준다. 로그인하면 AuthGate가 계정 노트를 연다. */
+function GuestFoot({ onError }: { onError: (message: string) => void }) {
+  const login = () =>
+    signIn().catch((e: { code?: string }) => {
+      if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request")
+        return;
+      onError("로그인하지 못했습니다. 다시 시도해 주세요.");
+    });
+  return (
+    <div className="sidebar-foot guest-foot">
+      <p className="guest-title">
+        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          <path d="M8 4.7v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="8" cy="11.1" r="0.9" fill="currentColor" />
+        </svg>
+        현재 로그인 없이 이용 중입니다.
+      </p>
+      <p className="guest-note">
+        작성한 노트는 현재 브라우저에만 저장되며, 브라우저 데이터 삭제 시 함께 삭제됩니다.
+        로그인하시면 노트를 계정에 저장하실 수 있습니다.
+      </p>
+      <button className="guest-login" onClick={login}>
+        로그인
+      </button>
+      <PolicyLinks />
+    </div>
+  );
+}
+
+/** 이용약관과 개인정보 처리방침. 쓰던 노트를 벗어나지 않게 새 탭으로 연다. */
+function PolicyLinks() {
+  const [contact, setContact] = useState(false);
+  return (
+    <p className="policy-links">
+      <a className="policy-main" href="/privacy" target="_blank" rel="noreferrer">
+        개인정보 처리방침
+      </a>
+      <a href="/terms" target="_blank" rel="noreferrer">
+        이용약관
+      </a>
+      <a
+        href="#"
+        onClick={(e) => {
+          e.preventDefault();
+          setContact(true);
+        }}
+      >
+        문의하기
+      </a>
+      {contact && <ContactModal onClose={() => setContact(false)} />}
+    </p>
+  );
+}
+
+/** 사이드바 줄에서 바로 이름을 고치는 칸. Enter나 바깥 클릭으로 저장, Esc로 취소한다. */
+function RowNameInput({
   initial,
+  label,
+  placeholder,
   onDone,
 }: {
   initial: string;
+  label: string;
+  /** 비었을 때 흐리게 보일 이름 */
+  placeholder: string;
+  /** 취소했거나 비웠으면 null */
   onDone: (name: string | null) => void;
 }) {
-  const [value, setValue] = useState(initial);
-  const finished = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
-
+  const done = useRef(false);
   useEffect(() => {
     ref.current?.focus();
     ref.current?.select();
   }, []);
-
   const finish = (name: string | null) => {
-    if (finished.current) return;
-    finished.current = true;
-    onDone(name);
+    if (done.current) return;
+    done.current = true;
+    onDone(name?.trim() || null);
   };
-
   return (
     <input
       ref={ref}
-      className="sidebar-group-input"
-      value={value}
-      placeholder="그룹 이름"
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={() => finish(value)}
+      className="sidebar-rename"
+      defaultValue={initial}
+      placeholder={placeholder}
+      aria-label={label}
+      onBlur={(e) => finish(e.currentTarget.value)}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-          e.preventDefault();
-          finish(value);
-        } else if (e.key === "Escape") {
-          finish(null);
-        }
+        e.stopPropagation();
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") finish(e.currentTarget.value);
+        if (e.key === "Escape") finish(null);
       }}
     />
+  );
+}
+
+/** 글자 +는 글꼴에 따라 가운데보다 낮게 그려져서, 옆의 ⋯과 높이가 맞도록 그림으로 그린다. */
+function PlusIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M8 4v8M4 8h8" />
+    </svg>
+  );
+}
+
+function DotsIcon({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <circle cx="3.5" cy="8" r="1.1" />
+      <circle cx="8" cy="8" r="1.1" />
+      <circle cx="12.5" cy="8" r="1.1" />
+    </svg>
+  );
+}
+
+/** 그룹 이름 옆의 접기 화살표. 펼치면 아래, 접으면 오른쪽을 가리킨다. */
+function Caret({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg
+      className={`sidebar-caret ${collapsed ? "collapsed" : ""}`}
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 4.5 6 7.5 9 4.5" />
+    </svg>
+  );
+}
+
+/** 맨 위 새 문서 버튼 아이콘 */
+function NewDocIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <NewDocShape />
+    </svg>
   );
 }
 
@@ -471,75 +767,9 @@ function TopicIcon({ single }: { single: boolean }) {
       strokeWidth="1.3"
       strokeLinecap="round"
       strokeLinejoin="round"
-      aria-label={single ? "문서" : "트리"}
+      aria-label={single ? "문서" : "마인드맵"}
     >
-      {single ? (
-        <>
-          <path d="M4 1.75h5.5L12.5 4.75v9.5H4z" />
-          <path d="M9.5 1.75v3h3M6 8h4.5M6 10.75h4.5" />
-        </>
-      ) : (
-        <>
-          <rect x="1.5" y="6" width="4.5" height="4" rx="1.2" />
-          <rect x="10" y="2" width="4.5" height="3.2" rx="1" />
-          <rect x="10" y="10.8" width="4.5" height="3.2" rx="1" />
-          <path d="M6 8h1.8M7.8 3.6V12.4M7.8 3.6H10M7.8 12.4H10" />
-        </>
-      )}
+      {single ? <DocShape /> : <MindmapShape />}
     </svg>
   );
-}
-
-/** 사이드바 아래 자동 백업 상태. 켜져 있으면 폴더 이름과 마지막 저장 시각을 보여 준다. */
-function BackupStatusRow({ backup }: { backup: AutoBackup }) {
-  const { status } = backup;
-  // 'n분 전'이 흘러가도록 30초마다 다시 그린다.
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (status.kind !== "on") return;
-    const timer = window.setInterval(() => setTick((n) => n + 1), 30000);
-    return () => window.clearInterval(timer);
-  }, [status.kind]);
-
-  if (status.kind === "unsupported") return null;
-  if (status.kind === "off") {
-    return (
-      <button
-        className="sidebar-backup"
-        title="고른 폴더에 노트 백업을 자동으로 저장해요. 클라우드 폴더를 고르면 클라우드에도 남아요."
-        onClick={backup.choose}
-      >
-        자동 백업 켜기…
-      </button>
-    );
-  }
-  if (status.kind === "reconnect" || status.kind === "error") {
-    return (
-      <button className="sidebar-backup warn" onClick={backup.reconnect}>
-        {status.kind === "reconnect" ? "자동 백업 다시 연결" : "자동 백업 실패 · 다시 연결"}
-        <span className="sidebar-backup-folder">{status.folder}</span>
-      </button>
-    );
-  }
-  return (
-    <div className="sidebar-backup on" title={`'${status.folder}' 폴더에 자동으로 저장하고 있어요`}>
-      <span className="sidebar-backup-dot" />
-      <span className="sidebar-backup-text">
-        자동 백업 · {status.folder}
-        <span className="sidebar-backup-time">
-          {status.savedAt ? `${savedAgo(status.savedAt)} 저장` : "저장 대기 중"}
-        </span>
-      </span>
-      <button className="sidebar-backup-off" onClick={backup.turnOff} title="자동 백업 끄기">
-        끄기
-      </button>
-    </div>
-  );
-}
-
-function savedAgo(time: number): string {
-  const minutes = Math.floor((Date.now() - time) / 60000);
-  if (minutes < 1) return "방금";
-  if (minutes < 60) return `${minutes}분 전`;
-  return `${Math.floor(minutes / 60)}시간 전`;
 }

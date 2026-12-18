@@ -11,14 +11,17 @@ import {
   type ReactNode,
 } from "react";
 import {
-  BRANCH_COLORS,
+  PAINT_COLORS,
+  ROOT_COLOR,
   branchColor,
   canMove,
   childSide,
   clampNodeWidth,
   neighbor as treeNeighbor,
   outlineNeighbor,
-  STATUS_LABELS,
+  isInSubtree,
+  paintOf,
+  shownColor,
   type Place,
   type Side,
   type Topic,
@@ -26,8 +29,12 @@ import {
 import type { WorkspaceActions } from "../data/useWorkspace";
 import { useAutoHeight } from "./useAutoHeight";
 import { PriorityMark, StatusMark } from "./Status";
+import { outlineDrop } from "../model/outlineDrop";
 import { holdToDrag } from "./holdToDrag";
-import { READ_ONLY } from "../config";
+import { ViewIcon } from "./ViewIcons";
+import { Minimap, type MapBox } from "./Minimap";
+import { openingView } from "./openingView";
+import { DocIcon, MENU_HEIGHT, MENU_WIDTH, NodeMenu } from "./NodeMenu";
 
 interface Props {
   topic: Topic;
@@ -35,7 +42,10 @@ interface Props {
   editingId: string | null;
   setEditingId: (id: string | null) => void;
   onRemove: (id: string) => void;
-  onOpenDoc: () => void;
+  onOpenDoc: (id: string) => void;
+  onCloseDoc: () => void;
+  /** 문서 칸에 열려 있는 항목. 고른 항목과 다를 수 있다. */
+  openDocId: string | null;
   /** 주제가 속한 사이드바 그룹 이름. 그룹 밖이면 없다. */
   groupName?: string;
   /** 문서를 넓게 보느라 트리 칸이 접혀 있는지 */
@@ -52,9 +62,13 @@ interface Drop {
   id: string;
   place: Place;
   side?: Side;
+  /** 목록 보기에서 막대를 그릴 줄과, 놓으면 들어갈 단계 */
+  row?: string;
+  depth?: number;
 }
 
 interface Ghost {
+  id: string;
   x: number;
   y: number;
   title: string;
@@ -66,9 +80,6 @@ interface ContextMenu {
   y: number;
 }
 
-const MENU_WIDTH = 150;
-/** 상태 둘 + 중요 + 구분선 + 삭제. 화면 아래쪽에서 열 때 넘치지 않게 쓴다. */
-const MENU_HEIGHT = 150;
 const MENU_MARGIN = 8;
 const MIN_SCALE = 0.3;
 
@@ -85,7 +96,11 @@ function targetWidth(viewport: HTMLElement): number | null {
 const MAX_SCALE = 1.6;
 const DRAG_THRESHOLD = 5;
 const RESIZE_THRESHOLD = 2;
-const OUTLINE_INDENT = 22;
+/** 목록 보기에서 아래 단계 글자가 위 단계 글자보다 들어가는 폭 */
+const OUTLINE_INDENT = 20;
+/** 줄 왼쪽에서 첫 단계 글머리까지, 글머리(8px) 가운데까지의 거리 */
+const OUTLINE_LEFT = 12;
+const OUTLINE_GUIDE = OUTLINE_LEFT + 4;
 /** [누르는 키(여러 개면 그중 하나), 하는 일] */
 const SHORTCUTS: [string[], string][] = [
   [["Tab"], "하위 항목 추가"],
@@ -111,6 +126,8 @@ export function TreePane({
   setEditingId,
   onRemove,
   onOpenDoc,
+  onCloseDoc,
+  openDocId,
   groupName,
   hidden,
 }: Props) {
@@ -121,6 +138,9 @@ export function TreePane({
   const [drop, setDrop] = useState<Drop | null>(null);
   const [ghost, setGhost] = useState<Ghost | null>(null);
   const [menu, setMenu] = useState<ContextMenu | null>(null);
+  /** 미니맵에 그릴 항목 자리와 트리 칸 크기 */
+  const [boxes, setBoxes] = useState<MapBox[]>([]);
+  const [paneSize, setPaneSize] = useState({ width: 0, height: 0 });
   const [resizing, setResizing] = useState<{ id: string; width: number } | null>(null);
   const menuDismissedAt = useRef<number | null>(null);
   /** 배경을 눌러 선택 표시를 숨긴 항목. 다른 항목이 선택되면 저절로 풀린다. */
@@ -150,8 +170,15 @@ export function TreePane({
     };
   }, [menu]);
 
+  /** 항목을 문서화하고 그 문서를 연다. */
+  const makeDoc = (id: string) => {
+    actions.select(id);
+    actions.setDocumented(id);
+    onOpenDoc(id);
+  };
+
   const openMenu = (e: ReactMouseEvent, id: string) => {
-    if (READ_ONLY || editingId === id) return;
+    if (editingId === id) return;
     e.preventDefault();
     setHiddenSelection(null);
     actions.select(id);
@@ -163,17 +190,40 @@ export function TreePane({
     });
   };
 
-  useLayoutEffect(() => {
+  /** 방금 루트를 가운데로 옮겼는데 아직 화면에 반영되지 않았는지. 그동안은 옛 자리로 다른 이동을 계산하면 안 된다. */
+  const recentered = useRef(false);
+  const [centerCount, setCenterCount] = useState(0);
+  const centerRoot = (viewport: HTMLElement, width: number) => {
     // 캔버스 크기는 루트 크기와 같고, 가지는 그 양옆으로 뻗어 나간다.
+    const canvas = canvasRef.current;
+    const rootWidth = canvas?.offsetWidth ?? 0;
+    const map = { left: 0, right: rootWidth, top: 0, bottom: 0 };
+    if (canvas && rootWidth) {
+      const origin = canvas.getBoundingClientRect();
+      const scale = origin.width / rootWidth;
+      const middle = origin.top + origin.height / 2;
+      for (const el of canvas.querySelectorAll("[data-id]")) {
+        const r = el.getBoundingClientRect();
+        map.left = Math.min(map.left, (r.left - origin.left) / scale);
+        map.right = Math.max(map.right, (r.right - origin.left) / scale);
+        map.top = Math.min(map.top, (r.top - middle) / scale);
+        map.bottom = Math.max(map.bottom, (r.bottom - middle) / scale);
+      }
+    }
+    recentered.current = true;
+    setView(openingView(map, rootWidth, width, viewport.clientHeight));
+    setCenterCount((n) => n + 1);
+  };
+
+  useLayoutEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const rootWidth = canvasRef.current?.offsetWidth ?? 0;
-    setView({ x: (viewport.clientWidth - rootWidth) / 2, y: viewport.clientHeight / 2, scale: 1 });
+    centerRoot(viewport, targetWidth(viewport) ?? viewport.clientWidth);
   }, [topic.id, outline]);
 
   /*
    * 문서를 넓게 보는 동안 트리 칸은 폭이 0이라, 위에서 잡은 가운데도 폭 0 기준이다.
-   * '트리 만들기'처럼 숨어 있던 트리 칸이 다시 나올 때는, 펼쳐진 뒤의 폭을 미리 계산해 루트를 그 가운데에 둔다.
+   * '트리와 같이 보기'처럼 숨어 있던 트리 칸이 다시 나올 때는, 펼쳐진 뒤의 폭을 미리 계산해 루트를 그 가운데에 둔다.
    * (트리 칸은 폭이 애니메이션으로 늘어나므로 지금 폭이 아니라 목표 폭을 쓴다.)
    */
   const wasHidden = useRef(hidden);
@@ -183,9 +233,7 @@ export function TreePane({
     const viewport = viewportRef.current;
     if (!revealed || !viewport || outline) return;
     const width = targetWidth(viewport);
-    if (width === null) return;
-    const rootWidth = canvasRef.current?.offsetWidth ?? 0;
-    setView({ x: (width - rootWidth) / 2, y: viewport.clientHeight / 2, scale: 1 });
+    if (width !== null) centerRoot(viewport, width);
   }, [hidden, outline]);
 
   // 웹 글꼴이 늦게 도착하면 글자 폭이 바뀌므로 항목 폭을 다시 맞춘다.
@@ -212,8 +260,47 @@ export function TreePane({
     snap.forEach((n, i) => (n.style.width = `${Math.ceil(widths[i])}px`));
   }, [topic.nodes, editingId, outline, fontsLoaded]);
 
+  // 미니맵에 쓸 항목 자리를 잰다. 화면을 옮기거나 확대해도 값이 같으므로 트리가 바뀔 때만 잰다.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (outline || !canvas || !canvas.offsetWidth) return;
+    const origin = canvas.getBoundingClientRect();
+    const scale = origin.width / canvas.offsetWidth;
+    const middle = origin.top + origin.height / 2;
+    setBoxes(
+      [...canvas.querySelectorAll<HTMLElement>("[data-id]")].map((el) => {
+        const r = el.getBoundingClientRect();
+        const id = el.dataset.id!;
+        return {
+          id,
+          x: (r.left - origin.left) / scale,
+          y: (r.top - middle) / scale,
+          width: r.width / scale,
+          height: r.height / scale,
+          color: shownColor(topic, id),
+        };
+      }),
+    );
+  }, [topic, editingId, outline, fontsLoaded, resizing]);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const observer = new ResizeObserver(() =>
+      setPaneSize({ width: viewport.clientWidth, height: viewport.clientHeight }),
+    );
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [outline]);
+
+  /** 마지막으로 따라간 선택과 그때의 centerCount */
+  const followed = useRef({ id: "", center: -1 });
   // 키보드로 움직이거나 항목이 늘어나 선택이 화면 밖으로 나가면 따라간다.
   useLayoutEffect(() => {
+    // 가운데로 옮긴 것이 화면에 반영된 다음 차례(centerCount)에 따진다.
+    const waiting = recentered.current;
+    recentered.current = false;
+    if (waiting && !outline) return;
     if (outline) {
       paneRef.current
         ?.querySelector(`.outline [data-id="${topic.selectedId}"]`)
@@ -222,6 +309,11 @@ export function TreePane({
     }
     const viewport = viewportRef.current;
     const el = canvasRef.current?.querySelector(`[data-id="${topic.selectedId}"]`);
+    // 문서 칸에서 제목을 고치는 중이면 선택이 문서 칸에 가려 있어도 트리를 움직이지 않는다.
+    const last = followed.current;
+    followed.current = { id: topic.selectedId, center: centerCount };
+    const unchanged = last.id === topic.selectedId && last.center === centerCount;
+    if (unchanged && !paneRef.current?.contains(document.activeElement)) return;
     // 트리 칸이 접혀 있거나 막 펼쳐지기 시작해 폭이 거의 없으면, 따라갈 화면이 없으니 건드리지 않는다.
     if (!viewport || !el || hidden || viewport.clientWidth < 1) return;
     const v = viewport.getBoundingClientRect();
@@ -234,7 +326,7 @@ export function TreePane({
     if (r.top < v.top + margin) dy = v.top + margin - r.top;
     else if (r.bottom > v.bottom - margin) dy = v.bottom - margin - r.bottom;
     if (dx || dy) setView((p) => ({ ...p, x: p.x + dx, y: p.y + dy }));
-  }, [topic.selectedId, topic.nodes, editingId, outline, hidden]);
+  }, [topic.selectedId, topic.nodes, editingId, outline, hidden, centerCount]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -358,20 +450,19 @@ export function TreePane({
     const title = topic.nodes[id].title || "제목 없음";
     let dragging = false;
     let target: Drop | null = null;
-    // 중심 항목과 공개 빌드는 옮길 수 없으니 끌기 없이 문서만 연다.
-    const fixed = id === topic.rootId || READ_ONLY;
+    // 중심 항목은 옮길 수 없으니 끌기 없이 고르기만 한다. 문서는 문서 아이콘으로만 연다.
+    const fixed = id === topic.rootId;
     const hold = holdToDrag(e, DRAG_THRESHOLD, () => {
       pick();
       if (fixed) return;
       dragging = true;
-      setGhost({ x: startX, y: startY, title });
+      setGhost({ id, x: startX, y: startY, title });
     });
     // 손가락은 스크롤일 수 있어서, 고르기는 손을 뗄 때(또는 꾹 눌렀을 때) 한다.
     if (!hold.state.touch) {
       pick();
       if (fixed) {
         hold.dispose();
-        onOpenDoc();
         return;
       }
     }
@@ -381,7 +472,7 @@ export function TreePane({
       if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD)
         return;
       dragging = true;
-      setGhost({ x: ev.clientX, y: ev.clientY, title });
+      setGhost({ id, x: ev.clientX, y: ev.clientY, title });
       const el = document
         .elementFromPoint(ev.clientX, ev.clientY)
         ?.closest<HTMLElement>("[data-id]");
@@ -412,6 +503,11 @@ export function TreePane({
           target = { id: topic.rootId, place: "inside", side: pointerSide };
         }
       }
+      if (outline && target && target.id !== topic.rootId) {
+        const left = paneRef.current!.querySelector(".outline-list")!.getBoundingClientRect().left;
+        const column = Math.floor((ev.clientX - left - OUTLINE_LEFT) / OUTLINE_INDENT) + 1;
+        target = outlineDrop(topic, id, target.id, target.place, column);
+      }
       setDrop(target);
     };
     const end = (cancelled: boolean) => {
@@ -424,10 +520,7 @@ export function TreePane({
       // 스크롤로 끝난 손가락은 아무것도 고르지 않는다.
       if (cancelled || hold.state.scrolled) return;
       if (dragging && target) actions.move(id, target.id, target.place, target.side);
-      if (!dragging) {
-        if (hold.state.touch) pick();
-        onOpenDoc();
-      }
+      if (!dragging && hold.state.touch) pick();
     };
     const up = () => end(false);
     const cancel = () => end(true);
@@ -478,8 +571,6 @@ export function TreePane({
 
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).matches("input, textarea")) return;
-    // 공개 빌드에서는 방향키 이동만 된다.
-    if (READ_ONLY && !e.key.startsWith("Arrow") && e.key !== " ") return;
     const id = topic.selectedId;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
       e.preventDefault();
@@ -526,8 +617,11 @@ export function TreePane({
     const fromLeft = side === "left" && depth > 0;
     const width = resizing?.id === id ? resizing.width : node.width;
     const canFold = depth > 0 && node.children.length > 0;
+    const paint = paintOf(topic, id);
     const classes = [
       "node",
+      // 기본 색을 다시 고른 루트는 어둡게 덧칠하지 않고 처음 모습 그대로 둔다.
+      paint && !(depth === 0 && paint === ROOT_COLOR) ? "painted" : "",
       depth === 0 ? "node-root" : depth === 1 ? "node-main" : "node-leaf",
       fromLeft ? "node-left" : "",
       topic.selectedId === id && !selectionHidden ? "selected" : "",
@@ -541,9 +635,15 @@ export function TreePane({
         data-id={id}
         // 사용자가 폭을 정하지 않은 항목만 정수 폭으로 맞춘다. 고치는 중에는 입력칸이 폭을 정한다.
         data-fit={width === undefined ? (isEditing ? "edit" : "snap") : undefined}
-        style={width === undefined ? undefined : { width, maxWidth: "none" }}
+        style={
+          {
+            ...(width === undefined ? {} : { width, maxWidth: "none" }),
+            // 루트 색은 루트에만 칠하고 가지에는 물들이지 않는다.
+            ...(depth === 0 && paint ? { "--branch": paint } : {}),
+          } as CSSProperties
+        }
         onPointerDown={(e) => startNodeDrag(e, id)}
-        onDoubleClick={() => !READ_ONLY && setEditingId(id)}
+        onDoubleClick={() => setEditingId(id)}
         onContextMenu={(e) => openMenu(e, id)}
       >
         {isEditing ? (
@@ -569,12 +669,18 @@ export function TreePane({
             <StatusMark status={node.status} />
             <PriorityMark priority={node.priority} />
             <span className={node.title ? "" : "untitled"}>{node.title || "제목 없음"}</span>
+            {node.doc && (
+              <DocMark
+                open={openDocId === id}
+                onToggle={() => (openDocId === id ? onCloseDoc() : onOpenDoc(id))}
+              />
+            )}
           </>
         )}
-        {!isEditing && !READ_ONLY && (
+        {!isEditing && (
           <div
             className="node-resize"
-            title="끌어서 폭 조정 · 더블클릭으로 한 줄로 펴기"
+            data-tip="끌어서 폭 조정 · 더블클릭으로 한 줄로 펴기"
             onPointerDown={(e) => startNodeResize(e, id, fromLeft)}
             onDoubleClick={(e) => {
               e.stopPropagation();
@@ -582,32 +688,26 @@ export function TreePane({
             }}
           />
         )}
-        {(canFold || !READ_ONLY) && (
-          <div className="node-tools" onPointerDown={(e) => e.stopPropagation()}>
-            {canFold && (
-              <button
-                className={`tool tool-fold ${node.collapsed ? "folded" : "tool-hover"}`}
-                aria-label={node.collapsed ? "펼치기" : "접기"}
-                title={node.collapsed ? "펼치기" : "접기"}
-                onClick={() => actions.toggleCollapsed(id)}
-              >
-                {node.collapsed ? countBelow(id) : <FoldIcon />}
-              </button>
-            )}
-            {!READ_ONLY && (
-              <button
-                className="tool tool-hover"
-                aria-label="하위 항목 추가"
-                onClick={() =>
-                  setEditingId(actions.addChild(id, depth === 0 ? "right" : undefined))
-                }
-              >
-                +
-              </button>
-            )}
-          </div>
-        )}
-        {depth === 0 && !READ_ONLY && (
+        <div className="node-tools" onPointerDown={(e) => e.stopPropagation()}>
+          {canFold && (
+            <button
+              className={`tool tool-fold ${node.collapsed ? "folded" : "tool-hover"}`}
+              aria-label={node.collapsed ? "펼치기" : "접기"}
+              data-tip={node.collapsed ? "펼치기" : "접기"}
+              onClick={() => actions.toggleCollapsed(id)}
+            >
+              {node.collapsed ? countBelow(id) : <FoldIcon />}
+            </button>
+          )}
+          <button
+            className="tool tool-hover"
+            aria-label="하위 항목 추가"
+            onClick={() => setEditingId(actions.addChild(id, depth === 0 ? "right" : undefined))}
+          >
+            +
+          </button>
+        </div>
+        {depth === 0 && (
           <div className="node-tools node-tools-left" onPointerDown={(e) => e.stopPropagation()}>
             <button
               className="tool tool-hover"
@@ -640,8 +740,8 @@ export function TreePane({
         key={id}
         // 루트에서 갈라지는 줄기는 공용이라 회색으로 두고, 색은 대주제부터 입힌다.
         style={
-          depth === 1
-            ? ({ "--branch": BRANCH_COLORS[branchColor(topic, id)] } as CSSProperties)
+          depth === 1 || paintOf(topic, id)
+            ? ({ "--branch": PAINT_COLORS[branchColor(topic, id)] } as CSSProperties)
             : undefined
         }
       >
@@ -656,12 +756,16 @@ export function TreePane({
   const renderOutlineRow = (id: string, depth: number, color: string | undefined): ReactNode[] => {
     const node = topic.nodes[id];
     const isEditing = editingId === id;
-    const rowColor = depth === 1 ? BRANCH_COLORS[branchColor(topic, id)] : color;
+    const paint = paintOf(topic, id);
+    const rowColor = depth === 1 ? PAINT_COLORS[branchColor(topic, id)] : (paint ?? color);
+    const dropHere = drop !== null && (drop.row ?? drop.id) === id;
     const classes = [
       "outline-row",
-      depth === 0 ? "outline-root" : depth === 1 ? "outline-main" : depth >= 3 ? "outline-deep" : "",
+      paint && depth !== 1 ? "painted" : "",
+      depth === 0 ? "outline-root" : depth === 1 ? "outline-main" : "",
       topic.selectedId === id && !selectionHidden ? "selected" : "",
-      drop?.id === id ? `drop-${drop.place}` : "",
+      ghost && isInSubtree(topic, ghost.id, id) ? "drag-source" : "",
+      dropHere ? `drop-${drop.place}` : "",
     ].join(" ");
 
     const row = (
@@ -671,21 +775,33 @@ export function TreePane({
         data-id={id}
         style={
           {
-            paddingLeft: depth === 0 ? 12 : 12 + (depth - 1) * OUTLINE_INDENT,
+            paddingLeft: OUTLINE_LEFT + Math.max(0, depth - 1) * OUTLINE_INDENT,
             "--branch": rowColor,
+            ...(dropHere
+              ? { "--drop-left": `${OUTLINE_LEFT + ((drop.depth ?? 1) - 1) * OUTLINE_INDENT}px` }
+              : {}),
           } as CSSProperties
         }
         onPointerDown={(e) => startNodeDrag(e, id)}
-        onDoubleClick={() => !READ_ONLY && setEditingId(id)}
+        onDoubleClick={() => setEditingId(id)}
         onContextMenu={(e) => openMenu(e, id)}
       >
+        {/* 위 단계마다 그 점에서 내려오는 세로선 */}
+        {Array.from({ length: Math.max(0, depth - 1) }, (_, i) => (
+          <span
+            key={i}
+            className="outline-guide"
+            style={{ left: OUTLINE_GUIDE + i * OUTLINE_INDENT }}
+          />
+        ))}
+        {/* 첫 단계는 색 점, 그 아래는 모두 같은 작은 점. 단계는 들여쓰기로만 구분한다. */}
         {depth > 0 &&
           (node.children.length > 0 ? (
             // 하위가 있는 항목은 점을 눌러 접고 편다. 접힌 점에는 테두리가 생긴다.
             <button
               className={`outline-bullet ${node.collapsed ? "folded" : ""}`}
               aria-label={node.collapsed ? "펼치기" : "접기"}
-              title={node.collapsed ? "펼치기" : "접기"}
+              data-tip={node.collapsed ? "펼치기" : "접기"}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => actions.toggleCollapsed(id)}
             />
@@ -717,6 +833,12 @@ export function TreePane({
             <span className={`outline-title ${node.title ? "" : "untitled"}`}>
               {node.title || "제목 없음"}
             </span>
+            {node.doc && (
+              <DocMark
+                open={openDocId === id}
+                onToggle={() => (openDocId === id ? onCloseDoc() : onOpenDoc(id))}
+              />
+            )}
           </>
         )}
         <div className="outline-tools" onPointerDown={(e) => e.stopPropagation()}>
@@ -724,36 +846,43 @@ export function TreePane({
             <button
               className={`tool tool-fold ${node.collapsed ? "folded" : "tool-hover"}`}
               aria-label={node.collapsed ? "펼치기" : "접기"}
-              title={node.collapsed ? "펼치기" : "접기"}
+              data-tip={node.collapsed ? "펼치기" : "접기"}
               onClick={() => actions.toggleCollapsed(id)}
             >
               {node.collapsed ? countBelow(id) : <FoldIcon />}
             </button>
           )}
-          {!READ_ONLY && (
-            <button
-              className="tool tool-hover"
-              aria-label="하위 항목 추가"
-              onClick={() => setEditingId(actions.addChild(id))}
-            >
-              +
-            </button>
-          )}
+          <button
+            className="tool tool-hover"
+            aria-label="하위 항목 추가"
+            onClick={() => setEditingId(actions.addChild(id))}
+          >
+            +
+          </button>
         </div>
       </div>
     );
     if (node.collapsed) return [row];
-    return [row, ...node.children.flatMap((c) => renderOutlineRow(c, depth + 1, rowColor))];
+    return [
+      row,
+      ...node.children.flatMap((c) =>
+        renderOutlineRow(c, depth + 1, depth === 0 ? undefined : rowColor),
+      ),
+    ];
   };
 
   const root = topic.nodes[topic.rootId];
   const leftIds = root.children.filter((c) => childSide(topic.nodes[c]) === "left");
   const rightIds = root.children.filter((c) => childSide(topic.nodes[c]) === "right");
+  // 화면 배율이 125%면 2px이 자리에 따라 2칸이나 3칸으로 그려진다. 정수 칸이 되는 굵기로 맞춘다.
+  const ratio = window.devicePixelRatio || 1;
+  const dropLine = Math.max(1, Math.floor(2 * ratio)) / ratio / (outline ? 1 : view.scale);
 
   return (
     <div
       className={`tree-pane ${resizing ? "node-resizing" : ""}`}
       ref={paneRef}
+      style={{ "--drop-line": `${dropLine}px` } as CSSProperties}
       tabIndex={0}
       onKeyDown={onKeyDown}
     >
@@ -771,7 +900,8 @@ export function TreePane({
               transform: `translate(${Math.round(view.x)}px, ${Math.round(view.y)}px) scale(${view.scale}) translateY(-50%)`,
             }}
           >
-            <div className="root-branch">
+            {/* 주제마다 새로 그린다. 앞 주제의 루트에 맞춰 둔 폭이 남으면 가운데 자리를 잘못 잰다. */}
+            <div className="root-branch" key={topic.id}>
               {leftIds.length > 0 && renderChildren(leftIds, 1, "left", "root-children")}
               {renderNode(topic.rootId, 0, "right")}
               {rightIds.length > 0 && renderChildren(rightIds, 1, "right", "root-children")}
@@ -788,85 +918,57 @@ export function TreePane({
         )}
         {root.title || "제목 없음"}
       </div>
-      {!READ_ONLY && (
-        <div className="shortcut-help">
-          <button
-            className="shortcut-help-btn"
-            aria-label="단축키 보기"
-            aria-describedby="shortcut-list"
-          >
-            ?
-          </button>
-          <div className="shortcut-list" id="shortcut-list" role="tooltip">
-            <div className="shortcut-list-title">단축키</div>
-            <dl>
-              {SHORTCUTS.map(([keys, label]) => (
-                <div key={label}>
-                  <dt>
-                    {keys.map((alt, i) => (
-                      <Fragment key={alt}>
-                        {i > 0 && <span className="shortcut-sep">·</span>}
-                        {alt.split("+").map((k, j) => (
-                          <Fragment key={k}>
-                            {j > 0 && <span className="shortcut-sep">+</span>}
-                            <kbd>{k}</kbd>
-                          </Fragment>
-                        ))}
-                      </Fragment>
-                    ))}
-                  </dt>
-                  <dd>{label}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
+      <div className="shortcut-help">
+        <button
+          className="shortcut-help-btn"
+          aria-label="단축키 보기"
+          aria-describedby="shortcut-list"
+        >
+          ?
+        </button>
+        <div className="shortcut-list" id="shortcut-list" role="tooltip">
+          <div className="shortcut-list-title">단축키</div>
+          <dl>
+            {SHORTCUTS.map(([keys, label]) => (
+              <div key={label}>
+                <dt>
+                  {keys.map((alt, i) => (
+                    <Fragment key={alt}>
+                      {i > 0 && <span className="shortcut-sep">·</span>}
+                      {alt.split("+").map((k, j) => (
+                        <Fragment key={k}>
+                          {j > 0 && <span className="shortcut-sep">+</span>}
+                          <kbd>{k}</kbd>
+                        </Fragment>
+                      ))}
+                    </Fragment>
+                  ))}
+                </dt>
+                <dd>{label}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-      )}
+      </div>
       <div className="tree-controls">
         <div className="view-toggle" role="group" aria-label="보기 방식">
           <button
             className={outline ? "" : "active"}
             aria-label="트리 보기"
-            title="트리 보기"
+            data-tip="트리 보기"
             aria-pressed={!outline}
             onClick={() => actions.setView("tree")}
           >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.3"
-              strokeLinecap="round"
-            >
-              <rect x="1.5" y="6" width="4.5" height="4" rx="1.2" />
-              <rect x="10" y="2" width="4.5" height="3.2" rx="1" />
-              <rect x="10" y="10.8" width="4.5" height="3.2" rx="1" />
-              <path d="M6 8h1.8M7.8 3.6V12.4M7.8 3.6H10M7.8 12.4H10" />
-            </svg>
+            <ViewIcon kind="tree" />
           </button>
           <button
             className={outline ? "active" : ""}
             aria-label="목록 보기"
-            title="목록 보기"
+            data-tip="목록 보기"
             aria-pressed={outline}
             onClick={() => actions.setView("outline")}
           >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.3"
-              strokeLinecap="round"
-            >
-              <path d="M5.5 3.5h9M8 8h6.5M8 12.5h6.5" />
-              <circle cx="2.5" cy="3.5" r="0.9" fill="currentColor" stroke="none" />
-              <circle cx="5" cy="8" r="0.9" fill="currentColor" stroke="none" />
-              <circle cx="5" cy="12.5" r="0.9" fill="currentColor" stroke="none" />
-            </svg>
+            <ViewIcon kind="outline" />
           </button>
         </div>
       </div>
@@ -882,87 +984,60 @@ export function TreePane({
           <button onClick={fit}>맞춤</button>
         </div>
       )}
+      {!outline && !hidden && (
+        <Minimap
+          boxes={boxes}
+          view={view}
+          size={paneSize}
+          onMove={(x, y) => setView((p) => ({ ...p, x, y }))}
+        />
+      )}
       {ghost && (
         <div className="drag-ghost" style={{ left: ghost.x + 12, top: ghost.y + 12 }}>
           {ghost.title}
         </div>
       )}
-      {menu && (
-        <div
-          className="context-menu"
-          role="menu"
-          style={{ left: menu.x, top: menu.y, width: MENU_WIDTH }}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          {/* 문서에 들어가지 않고 상태와 중요를 바로 정한다. 이미 켜진 것을 누르면 끈다. */}
-          {(["doing", "done"] as const).map((status) => {
-            const on = topic.nodes[menu.id]?.status === status;
-            return (
-              <button
-                key={status}
-                role="menuitemcheckbox"
-                aria-checked={on}
-                className={on ? "on" : ""}
-                onClick={() => {
-                  setMenu(null);
-                  actions.setStatus(menu.id, on ? undefined : status);
-                  focusPane();
-                }}
-              >
-                <StatusMark status={status} />
-                {STATUS_LABELS[status]}
-                {on && <MenuCheck />}
-              </button>
-            );
-          })}
-          {(() => {
-            const on = topic.nodes[menu.id]?.priority === "important";
-            return (
-              <button
-                role="menuitemcheckbox"
-                aria-checked={on}
-                className={on ? "on" : ""}
-                onClick={() => {
-                  setMenu(null);
-                  actions.setPriority(menu.id, on ? undefined : "important");
-                  focusPane();
-                }}
-              >
-                <PriorityMark priority="important" />
-                중요
-                {on && <MenuCheck />}
-              </button>
-            );
-          })()}
-          {/* 루트를 지우는 건 주제 삭제라서 사이드바에서만 한다. */}
-          {menu.id !== topic.rootId && (
-            <>
-              <div className="context-menu-line" />
-              <button
-                role="menuitem"
-                className="danger"
-                onClick={() => {
-                  setMenu(null);
-                  onRemove(menu.id);
-                  focusPane();
-                }}
-              >
-                삭제
-              </button>
-            </>
-          )}
-        </div>
+      {menu && topic.nodes[menu.id] && (
+        <NodeMenu
+          key={`${menu.id}:${menu.x}:${menu.y}`}
+          x={menu.x}
+          y={menu.y}
+          node={topic.nodes[menu.id]}
+          color={shownColor(topic, menu.id)}
+          onStatus={(status) => actions.setStatus(menu.id, status)}
+          onPriority={(priority) => actions.setPriority(menu.id, priority)}
+          onPaint={(paint) => actions.setPaint(menu.id, paint)}
+          onMakeDoc={() => makeDoc(menu.id)}
+          // 루트를 지우는 건 주제 삭제라서 사이드바에서만 한다.
+          onRemove={menu.id === topic.rootId ? undefined : () => onRemove(menu.id)}
+          onDone={() => {
+            setMenu(null);
+            focusPane();
+          }}
+        />
       )}
     </div>
   );
 }
 
-/** 오른쪽 클릭 메뉴에서 켜져 있는 항목 끝의 체크 */
-function MenuCheck() {
+/** 문서화한 항목 제목 뒤에 붙는 버튼. 문서는 이걸 눌러야만 열린다. */
+function DocMark({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const label = open ? "문서 닫기" : "문서 열기";
   return (
-    <svg className="context-menu-check" width="14" height="14" viewBox="0 0 16 16" fill="none">
-      <path d="M3.5 8.5 6.5 11.5 12.5 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <button
+      className={`doc-mark ${open ? "open" : ""}`}
+      data-tip={label}
+      aria-label={label}
+      aria-pressed={open}
+      // 항목을 고르거나 끌거나 이름을 고치는 동작으로 이어지지 않게 막는다.
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.stopPropagation()}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onToggle}
+    >
+      <DocIcon />
+    </button>
   );
 }
 

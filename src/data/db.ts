@@ -1,74 +1,43 @@
-import { clear, createStore, del, get, keys, set, setMany, entries, update } from "idb-keyval";
+import { clear, createStore, del, get, keys, setMany, entries, update } from "idb-keyval";
 import type { Workspace } from "../model/workspace";
-import { READ_ONLY } from "../config";
-import { CLOUD } from "./firebase";
+import { GUEST, OWNER_UID } from "../config";
+import { addGuestNotes } from "../model/guestNotes";
+import { createGuide, createSample, GUIDE_TITLE, type Notes } from "../model/sample";
+import { CLOUD, deleteLogin } from "./firebase";
 import * as cloud from "./cloud";
+import { jsonBytes } from "./usage";
 
 export type { Workspace };
 
-export interface Backup {
-  app: "logic-note";
-  version: 1;
-  workspace: Workspace;
-  docs: Record<string, unknown[]>;
-}
-
-// 이름을 트리로그로 바꿨지만 저장소 이름과 백업 표시는 그대로 둔다.
-// 바꾸면 이미 저장된 노트와 예전 백업 파일을 읽을 수 없게 된다.
-const store = createStore("logic-note", "kv");
-const WORKSPACE_KEY = "workspace";
-const DOC_PREFIX = "doc:";
-/** 자동 백업 폴더. 브라우저가 폴더 접근 권한째로 기억해 둘 수 있게 그대로 저장한다. */
-const BACKUP_DIR_KEY = "backupDir";
-
-export const loadBackupDir = () => get<FileSystemDirectoryHandle>(BACKUP_DIR_KEY, store);
-export const saveBackupDir = (dir: FileSystemDirectoryHandle) => set(BACKUP_DIR_KEY, dir, store);
-export const clearBackupDir = () => del(BACKUP_DIR_KEY, store);
-
-/** 공개 빌드에서 읽어 온 노트. 문서도 여기서 꺼낸다. */
-let published: Backup | null = null;
-
-/** 공개 빌드는 배포에 함께 올린 백업 파일(public/notes.json)을 읽는다. */
-export async function loadPublished(): Promise<Backup> {
-  const res = await fetch(`${import.meta.env.BASE_URL}notes.json`, { cache: "no-cache" });
-  if (!res.ok) throw new Error(`notes.json ${res.status}`);
-  const data: unknown = await res.json();
-  if (!isBackup(data)) throw new Error("notes.json is not a backup");
-  published = data;
-  return data;
-}
+// 이름을 MiNo로 바꿨지만 저장소 이름은 그대로 둔다.
+// 바꾸면 이미 저장된 노트를 읽을 수 없게 된다.
+let store = createStore("logic-note", "kv");
+const GUEST_DB = "logic-note-guest";
 
 /**
- * 개발 서버로 열었을 때는 노트를 서버의 data 폴더에 파일로도 저장한다(scripts/file-store.mjs).
- * 브라우저 저장소는 사이트 데이터 삭제 등으로 통째로 사라질 수 있어서, 파일 쪽을 진짜 저장소로 삼는다.
- * 시험용 모드(--mode test, vitest)와 공개 빌드는 파일을 건드리지 않는다.
+ * 이 창에서 쓸 브라우저 저장소를 연다. 한 브라우저를 여러 계정이 쓰거나 로그아웃한 뒤에
+ * 다른 사람 노트가 보이지 않게, 계정마다 그리고 로그인 전(null)까지 따로 둔다.
  */
-const FILE_STORE = import.meta.env.MODE === "development" && !READ_ONLY && !CLOUD;
+export function openStore(account: string | null) {
+  if (account === OWNER_UID) store = createStore("logic-note", "kv");
+  else store = createStore(account === null ? GUEST_DB : `logic-note-${account}`, "kv");
+}
+
+/** 노트를 클라우드에 저장하는 중인지. 로그인하지 않았으면 이 브라우저에만 저장한다. */
+const syncing = () => CLOUD && !GUEST;
+
+/** 노트를 모두 지우는 중인지. 화면에 남아 있던 내용이 지운 뒤에 다시 저장되지 않게 막는다. */
+let erasing = false;
+
+const WORKSPACE_KEY = "workspace";
+const DOC_PREFIX = "doc:";
 /** 저장하지 못했을 때 띄우는 말. 어디에 저장하는지에 따라 다르다. */
 export const SAVE_ERROR = CLOUD
-  ? "이 기기에 저장하지 못했어요. 새로고침해 주세요."
-  : FILE_STORE
-    ? "파일에 저장하지 못했어요. 트리로그 서버가 켜져 있는지 확인해 주세요. (브라우저에는 저장돼 있어서, 서버를 켜고 새로고침하면 파일에도 저장돼요)"
-    : "저장하지 못했어요. 저장 공간을 확인해 주세요.";
+  ? "이 기기에 저장하지 못했습니다. 새로고침해 주세요."
+  : "저장하지 못했습니다. 저장 공간을 확인해 주세요.";
 
-/** 마지막으로 저장한 시각. 브라우저와 파일 중 어느 쪽이 최신인지 가릴 때 쓴다. */
+/** 마지막으로 저장한 시각 */
 const SAVED_AT_KEY = "savedAt";
-
-interface FileSnapshot {
-  workspace: Workspace;
-  docs: Record<string, unknown[]>;
-  savedAt: number;
-}
-
-async function fileRequest(method: string, path: string, body?: unknown): Promise<Response> {
-  const res = await fetch(`/__store/${path}`, {
-    method,
-    headers: body === undefined ? undefined : { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!res.ok && res.status !== 404) throw new Error(`file store ${method} ${path} ${res.status}`);
-  return res;
-}
 
 /** 처음 만들어진 빈 노트(주제 하나, 항목 하나, 문서 비었음)인지. 이런 건 다른 쪽 노트를 덮으면 안 된다. */
 function isBlank(workspace: Workspace, rootDoc: unknown[] | undefined): boolean {
@@ -85,96 +54,63 @@ function isBlank(workspace: Workspace, rootDoc: unknown[] | undefined): boolean 
 function lastEdit(workspace: Workspace): number {
   let latest = 0;
   for (const t of workspace.topics) {
-    for (const n of Object.values(t.nodes)) latest = Math.max(latest, n.updatedAt ?? n.createdAt ?? 0);
+    for (const n of Object.values(t.nodes))
+      latest = Math.max(latest, n.updatedAt ?? n.createdAt ?? 0);
   }
   return latest;
 }
 
-/** 브라우저 저장소를 통째로 바꾼다. 자동 백업 폴더 설정은 그대로 둔다. */
-async function writeLocal(workspace: Workspace, docs: Record<string, unknown[]>, savedAt: number) {
-  const dir = await loadBackupDir();
-  await clear(store);
-  if (dir) await saveBackupDir(dir);
+export async function loadWorkspace(): Promise<Workspace | undefined> {
+  if (GUEST) return (guestLoad ??= loadGuest());
+  if (CLOUD) return loadCloud();
+  return get<Workspace>(WORKSPACE_KEY, store);
+}
+
+export async function saveWorkspace(workspace: Workspace) {
+  if (erasing) return;
+  const savedAt = Date.now();
   await setMany(
     [
       [WORKSPACE_KEY, workspace],
       [SAVED_AT_KEY, savedAt],
-      ...Object.entries(docs).map(([id, doc]) => [DOC_PREFIX + id, doc] as [string, unknown[]]),
     ],
     store,
   );
-}
-
-/**
- * 시작할 때 브라우저 저장소와 파일을 맞춘다.
- * - 한쪽에만 노트가 있으면 그쪽을 다른 쪽에 채운다(브라우저가 지워졌으면 파일에서 되살린다).
- * - 둘 다 있으면 나중에 저장한 쪽을 따른다. 밀려나는 쪽도 파일의 history 폴더에 남겨서 아무것도 잃지 않는다.
- */
-export async function loadWorkspace(): Promise<Workspace | undefined> {
-  if (CLOUD) return loadCloud();
-  const local = await get<Workspace>(WORKSPACE_KEY, store);
-  if (!FILE_STORE) return local;
-
-  const res = await fileRequest("GET", "all");
-  const file: FileSnapshot | null = res.ok ? await res.json() : null;
-  const localBlank = !local || isBlank(local, await get<unknown[]>(DOC_PREFIX + local.topics[0].rootId, store));
-  const fileBlank = !file || isBlank(file.workspace, file.docs[file.workspace.topics[0].rootId]);
-
-  if (fileBlank) {
-    if (local && (!localBlank || !file)) await pushAll(local);
-    return local ?? file?.workspace;
-  }
-  if (localBlank) {
-    await writeLocal(file.workspace, file.docs, file.savedAt);
-    return file.workspace;
-  }
-  const localAt = (await get<number>(SAVED_AT_KEY, store)) ?? lastEdit(local);
-  if (localAt > file.savedAt) {
-    await pushAll(local);
-    return local;
-  }
-  if (localAt < file.savedAt) {
-    await fileRequest("POST", "archive", await createBackup(local));
-    await writeLocal(file.workspace, file.docs, file.savedAt);
-    return file.workspace;
-  }
-  return local;
-}
-
-/** 브라우저에 있는 노트 전체를 파일 쪽에 그대로 쓴다. */
-async function pushAll(workspace: Workspace) {
-  const backup = await createBackup(workspace);
-  const savedAt = (await get<number>(SAVED_AT_KEY, store)) ?? Date.now();
-  await set(SAVED_AT_KEY, savedAt, store);
-  await fileRequest("PUT", "all", { workspace, docs: backup.docs, savedAt });
-}
-
-export async function saveWorkspace(workspace: Workspace) {
-  const savedAt = Date.now();
-  await setMany([[WORKSPACE_KEY, workspace], [SAVED_AT_KEY, savedAt]], store);
-  if (CLOUD) {
+  if (syncing()) {
     await markLocal(null, [], savedAt);
     upload(cloud.putWorkspace(workspace, savedAt), null, [], savedAt);
   }
-  if (FILE_STORE) await fileRequest("PUT", "workspace", { workspace, savedAt });
 }
 
-export const loadDoc = (nodeId: string) =>
-  READ_ONLY ? Promise.resolve(published?.docs[nodeId]) : get<unknown[]>(DOC_PREFIX + nodeId, store);
+export const loadDoc = (nodeId: string) => get<unknown[]>(DOC_PREFIX + nodeId, store);
 
 export async function saveDoc(nodeId: string, blocks: unknown[]) {
+  if (erasing) return;
   const savedAt = Date.now();
-  await setMany([[DOC_PREFIX + nodeId, blocks], [SAVED_AT_KEY, savedAt]], store);
-  if (CLOUD) {
+  await setMany(
+    [
+      [DOC_PREFIX + nodeId, blocks],
+      [SAVED_AT_KEY, savedAt],
+    ],
+    store,
+  );
+  if (syncing()) {
     await markLocal(undefined, [nodeId], savedAt);
     upload(cloud.putDoc(nodeId, blocks, savedAt), undefined, [nodeId], savedAt);
   }
-  if (FILE_STORE) await fileRequest("PUT", `doc/${encodeURIComponent(nodeId)}`, { doc: blocks, savedAt });
+}
+
+/** 이 브라우저에 저장된 노트(주제 목록과 모든 문서)가 차지하는 크기 */
+export async function storedBytes(): Promise<number> {
+  let bytes = 0;
+  for (const [key, value] of await entries<string, unknown>(store)) {
+    if (key === WORKSPACE_KEY || key.startsWith(DOC_PREFIX)) bytes += jsonBytes(value);
+  }
+  return bytes;
 }
 
 /** 검색에 쓰려고 모든 문서를 항목 id별로 읽는다. */
 export async function loadAllDocs(): Promise<Record<string, unknown[]>> {
-  if (READ_ONLY) return published?.docs ?? {};
   const docs: Record<string, unknown[]> = {};
   for (const [key, value] of await entries<string, unknown[]>(store)) {
     if (key.startsWith(DOC_PREFIX)) docs[key.slice(DOC_PREFIX.length)] = value;
@@ -196,50 +132,117 @@ export async function removeOrphanDocs(workspace: Workspace) {
   );
 }
 
-export async function createBackup(workspace: Workspace): Promise<Backup> {
-  const live = new Set(workspace.topics.flatMap((t) => Object.keys(t.nodes)));
-  const docs: Backup["docs"] = {};
-  for (const [key, value] of await entries<string, unknown[]>(store)) {
-    if (!key.startsWith(DOC_PREFIX)) continue;
-    const id = key.slice(DOC_PREFIX.length);
-    if (live.has(id)) docs[id] = value;
-  }
-  return { app: "logic-note", version: 1, workspace, docs };
-}
+// ───────────── 로그인하지 않은 방문자 ─────────────
 
-export function isBackup(value: unknown): value is Backup {
-  const b = value as Backup | null;
-  return (
-    b?.app === "logic-note" &&
-    Array.isArray(b.workspace?.topics) &&
-    b.workspace.topics.length > 0 &&
-    b.workspace.topics.every((t) => t.nodes?.[t.rootId] && t.nodes[t.selectedId]) &&
-    typeof b.docs === "object"
+/** 처음 넣어 준 예시 그대로. 계정으로 옮길 때 무엇을 고쳤는지 가리는 데 쓴다. */
+const SEED_KEY = "seed";
+/** 개발 모드는 두 번 불러서, 예시를 두 벌 만들지 않게 한 번만 읽는다. */
+let guestLoad: Promise<Workspace> | undefined;
+
+async function loadGuest(): Promise<Workspace> {
+  const saved = await get<Workspace>(WORKSPACE_KEY, store);
+  if (saved) return saved;
+  const sample = createSample();
+  await setMany(
+    [
+      [WORKSPACE_KEY, sample.workspace],
+      [SEED_KEY, sample],
+      ...Object.entries(sample.docs).map(
+        ([id, doc]) => [DOC_PREFIX + id, doc] as [string, unknown[]],
+      ),
+    ],
+    store,
   );
+  return sample.workspace;
 }
 
-export async function restoreBackup(backup: Backup) {
-  const savedAt = Date.now();
-  if (CLOUD) {
-    // 바꾸기 전 클라우드 모습을 남겨 두고 통째로 바꾼다. 다 올라간 뒤에 새로고침한다.
-    const before = await cloud.fetchAll();
-    await cloud.saveHistory(`replaced-${cloud.stamp()}`, before.workspace?.value ?? null, values(before.docs));
-    await cloud.deleteDocsExcept(new Set(Object.keys(backup.docs)));
-    const docs = Object.fromEntries(
-      Object.entries(backup.docs).map(([id, value]) => [id, { value, savedAt }]),
-    );
-    await cloud.putMany({ value: backup.workspace, savedAt }, docs, savedAt);
-    await writeLocal(backup.workspace, backup.docs, savedAt);
-    const mark = { at: savedAt, synced: savedAt };
-    const info: SyncInfo = {
-      workspace: mark,
-      docs: Object.fromEntries(Object.keys(backup.docs).map((id) => [id, mark])),
-    };
-    await set(SYNC_KEY, info, store);
-    return;
+let movedCount = 0;
+
+/** 방금 계정으로 옮긴 주제 수. 한 번 읽으면 0으로 돌아간다. */
+export function takeMovedCount(): number {
+  const count = movedCount;
+  movedCount = 0;
+  return count;
+}
+
+/**
+ * 로그인하기 전에 이 브라우저에서 쓴 노트를 계정 노트 뒤에 붙인다.
+ * 이 기기 저장소에 다 쓴 다음에 방문자 저장소를 비워서, 중간에 창을 닫아도 잃지 않는다.
+ */
+async function moveGuestNotes(
+  account: Workspace | undefined,
+  /** 클라우드에도 이 기기에도 아무것도 없는, 처음 가입한 계정인지 */
+  fresh = false,
+): Promise<Workspace | undefined> {
+  const guestStore = createStore(GUEST_DB, "kv");
+  // 한 번에 통째로 읽는다. 나눠 읽으면 다른 탭이 옮기고 비우는 사이에 트리만 읽혀서,
+  // 문서가 빈 노트를 옮기게 된다.
+  const saved = new Map(await entries<string, unknown>(guestStore));
+  const workspace = saved.get(WORKSPACE_KEY) as Workspace | undefined;
+  const guest: Notes = { workspace: workspace!, docs: {} };
+  for (const [key, value] of saved) {
+    if (key.startsWith(DOC_PREFIX)) guest.docs[key.slice(DOC_PREFIX.length)] = value as unknown[];
   }
-  await writeLocal(backup.workspace, backup.docs, savedAt);
-  if (FILE_STORE) await fileRequest("PUT", "all", { workspace: backup.workspace, docs: backup.docs, savedAt });
+  let merged = workspace
+    ? addGuestNotes(account, guest, saved.get(SEED_KEY) as Notes | undefined)
+    : null;
+  // 처음 가입한 계정은 빈 화면 대신 사용법을 맨 앞에 넣는다. 클라우드에 문서가 하나라도 있으면
+  // 트리만 잃은 계정일 수 있어서 넣지 않는다(새 트리가 생기면 남은 문서가 정리될 수 있다).
+  // 로그인 전에 고친 사용법을 옮겨 왔으면 두 개가 되지 않게 넣지 않는다.
+  if (
+    fresh &&
+    !account &&
+    !merged?.workspace.topics.some((t) => t.nodes[t.rootId].title === GUIDE_TITLE)
+  ) {
+    const guide = createGuide();
+    merged = {
+      workspace: merged
+        ? { ...merged.workspace, topics: [...guide.workspace.topics, ...merged.workspace.topics] }
+        : guide.workspace,
+      docs: { ...guide.docs, ...merged?.docs },
+      count: merged?.count ?? 0,
+    };
+    merged.workspace.activeId = guide.workspace.activeId;
+  }
+  if (merged) {
+    const at = Date.now();
+    const ids = Object.keys(merged.docs);
+    const info: SyncInfo = (await get<SyncInfo>(SYNC_KEY, store)) ?? { docs: {} };
+    info.workspace = { at, synced: info.workspace?.synced ?? 0 };
+    for (const id of ids) info.docs[id] = { at, synced: 0 };
+    await setMany(
+      [
+        [WORKSPACE_KEY, merged.workspace],
+        [SAVED_AT_KEY, at],
+        [SYNC_KEY, info],
+        ...ids.map((id) => [DOC_PREFIX + id, merged.docs[id]] as [string, unknown[]]),
+      ],
+      store,
+    );
+    const docs = Object.fromEntries(ids.map((id) => [id, { value: merged.docs[id], savedAt: at }]));
+    upload(cloud.putMany({ value: merged.workspace, savedAt: at }, docs, at), null, ids, at);
+    movedCount = merged.count;
+  }
+  if (workspace) await clear(guestStore);
+  return merged?.workspace ?? account;
+}
+
+/**
+ * 회원 탈퇴. 본인 확인을 마친 뒤에 부른다.
+ * 클라우드를 다 지우기 전에 실패하면 이 기기의 노트는 그대로 남는다.
+ * 로그인 계정을 먼저 지우면 노트를 지울 권한이 없어져서, 계정은 맨 마지막에 지운다.
+ */
+export async function deleteAccount() {
+  if (!syncing()) throw new Error("not signed in");
+  erasing = true;
+  try {
+    await cloud.deleteEverything();
+    await clear(store);
+    await deleteLogin();
+  } catch (e) {
+    erasing = false;
+    throw e;
+  }
 }
 
 // ───────────── 클라우드(Firestore) 저장 ─────────────
@@ -268,10 +271,6 @@ let reportCloudError: (message: string) => void = () => {};
 /** 클라우드에 올리다 실패했을 때 알릴 곳. */
 export function onCloudError(fn: (message: string) => void) {
   reportCloudError = fn;
-}
-
-function values<T>(docs: Record<string, cloud.Stamped<T>>): Record<string, T> {
-  return Object.fromEntries(Object.entries(docs).map(([id, d]) => [id, d.value]));
 }
 
 /** 이 기기에서 고친 시각을 적는다. workspace가 null이면 트리도, undefined면 문서만. */
@@ -315,14 +314,37 @@ function upload(write: Promise<void>, workspace: null | undefined, docIds: strin
     .then(() => markSynced(workspace, docIds, at))
     .catch((e) => {
       console.error("[cloud]", e);
-      reportCloudError("클라우드에 올리지 못했어요. 이 기기에는 저장돼 있어서, 다시 열면 다시 올려요.");
+      reportCloudError(
+        "클라우드에 올리지 못했습니다. 이 기기에는 저장돼 있어서, 다시 열면 다시 올립니다.",
+      );
     });
 }
 
 /** 다른 기기에서 그 뒤에 고친 게 있는지. 있으면 새로 불러와야 한다. */
 export async function hasRemoteChanges(): Promise<boolean> {
-  if (!CLOUD) return false;
+  if (!syncing()) return false;
   return (await cloud.fetchSavedAt()) > seenSavedAt;
+}
+
+const KEEP_DELETED_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * 클라우드에 남은 문서 중 어느 트리에도 없고, 고친 지 30일이 넘은 것.
+ * 다른 기기에서 방금 만든 항목은 트리보다 문서가 먼저 올라올 수 있어서 최근 것은 건드리지 않는다.
+ * 트리를 제대로 읽지 못했을 때는 아무것도 고르지 않는다.
+ */
+export function oldDocs(
+  remote: Pick<cloud.CloudState, "workspace" | "docs">,
+  workspace: Workspace | undefined,
+  now = Date.now(),
+): string[] {
+  if (!remote.workspace || !workspace) return [];
+  const trees = [remote.workspace.value, workspace];
+  if (trees.some((w) => isBlank(w, remote.docs[w.topics[0].rootId]?.value))) return [];
+  const live = new Set(trees.flatMap((w) => w.topics.flatMap((t) => Object.keys(t.nodes))));
+  return Object.entries(remote.docs)
+    .filter(([id, d]) => !live.has(id) && d.savedAt < now - KEEP_DELETED_MS)
+    .map(([id]) => id);
 }
 
 type StampedDocs = Record<string, cloud.Stamped<unknown[]>>;
@@ -339,7 +361,10 @@ async function loadCloud(): Promise<Workspace | undefined> {
     throw e;
   }
   seenSavedAt = remote.savedAt;
-  cloud.saveDailyHistory(remote).catch((e) => console.error("[cloud] daily history", e));
+  const daily = cloud.saveDailyHistory(remote).catch((e) => {
+    console.error("[cloud] daily history", e);
+    return false;
+  });
 
   const info: SyncInfo = (await get<SyncInfo>(SYNC_KEY, store)) ?? { docs: {} };
   /** 클라우드 저장 전에 쓰던 노트는 시각을 따로 안 남겨서, 마지막 저장 시각으로 대신한다. */
@@ -363,7 +388,10 @@ async function loadCloud(): Promise<Workspace | undefined> {
   const wsAt = info.workspace?.at ?? legacyAt;
   const wsSynced = info.workspace?.synced ?? 0;
   let workspace = local;
-  if (local && (!cw || (cloudBlank && !localBlank) || (!localBlank && !cloudBlank && wsAt > cw.savedAt))) {
+  if (
+    local &&
+    (!cw || (cloudBlank && !localBlank) || (!localBlank && !cloudBlank && wsAt > cw.savedAt))
+  ) {
     if (cw && !cloudBlank && cw.savedAt > wsSynced) lostWorkspace = cw.value;
     pushWorkspace = { value: local, savedAt: wsAt || Date.now() };
   } else if (cw && (!local || (localBlank && !cloudBlank) || cw.savedAt > wsAt)) {
@@ -388,22 +416,41 @@ async function loadCloud(): Promise<Workspace | undefined> {
     }
   }
 
+  // 밀려난 트리에만 있던 항목은 문서까지 같이 남긴다. 그래야 나중에 정리해도 되찾을 수 있다.
+  for (const id of lostWorkspace?.topics.flatMap((t) => Object.keys(t.nodes)) ?? []) {
+    const doc = remote.docs[id]?.value ?? localDocs[id];
+    if (!live.has(id) && doc && !lostDocs[id]) lostDocs[id] = doc;
+  }
+
   // 올릴 것은 시각을 하나로 맞춘다(올라간 뒤 맞춘 시각으로 같이 적으려고).
   const pushIds = Object.keys(pushDocs);
-  const pushAt = Math.max(pushWorkspace?.savedAt ?? 0, ...Object.values(pushDocs).map((d) => d.savedAt));
+  const pushAt = Math.max(
+    pushWorkspace?.savedAt ?? 0,
+    ...Object.values(pushDocs).map((d) => d.savedAt),
+  );
   if (pushWorkspace) pushWorkspace.savedAt = pushAt;
   for (const d of Object.values(pushDocs)) d.savedAt = pushAt;
 
   // 받은 것은 이 기기 저장소에 쓴다.
-  const writes: [string, unknown][] = Object.entries(pullDocs).map(([id, d]) => [DOC_PREFIX + id, d.value]);
-  if (pullWorkspace) writes.push([WORKSPACE_KEY, pullWorkspace.value], [SAVED_AT_KEY, pullWorkspace.savedAt]);
+  const writes: [string, unknown][] = Object.entries(pullDocs).map(([id, d]) => [
+    DOC_PREFIX + id,
+    d.value,
+  ]);
+  if (pullWorkspace)
+    writes.push([WORKSPACE_KEY, pullWorkspace.value], [SAVED_AT_KEY, pullWorkspace.savedAt]);
   if (writes.length) await setMany(writes, store);
   await update<SyncInfo>(
     SYNC_KEY,
     (old) => {
       const next: SyncInfo = old ?? { docs: {} };
-      const pulled = (d: cloud.Stamped<unknown>): SyncMark => ({ at: d.savedAt, synced: d.savedAt });
-      const pushed = (d: cloud.Stamped<unknown>, m?: SyncMark): SyncMark => ({ at: d.savedAt, synced: m?.synced ?? 0 });
+      const pulled = (d: cloud.Stamped<unknown>): SyncMark => ({
+        at: d.savedAt,
+        synced: d.savedAt,
+      });
+      const pushed = (d: cloud.Stamped<unknown>, m?: SyncMark): SyncMark => ({
+        at: d.savedAt,
+        synced: m?.synced ?? 0,
+      });
       if (pullWorkspace) next.workspace = pulled(pullWorkspace);
       if (pushWorkspace) next.workspace = pushed(pushWorkspace, next.workspace);
       for (const [id, d] of Object.entries(pullDocs)) next.docs[id] = pulled(d);
@@ -422,8 +469,21 @@ async function loadCloud(): Promise<Workspace | undefined> {
 
   // 이 기기 쪽이 더 나중인 것은 올린다.
   if (pushWorkspace || pushIds.length) {
-    upload(cloud.putMany(pushWorkspace, pushDocs, pushAt), pushWorkspace ? null : undefined, pushIds, pushAt);
+    upload(
+      cloud.putMany(pushWorkspace, pushDocs, pushAt),
+      pushWorkspace ? null : undefined,
+      pushIds,
+      pushAt,
+    );
   }
-  return workspace;
-}
 
+  // 지운 노트의 문서를 정리한다. 그날의 예전 모습을 남긴 다음에만 한다.
+  const old = oldDocs(remote, workspace);
+  if (old.length) {
+    daily
+      .then((saved) => (saved ? cloud.deleteDocs(old) : undefined))
+      .catch((e) => console.error("[cloud] clean up", e));
+  }
+  const fresh = !local && !cw && !Object.keys(remote.docs).length;
+  return moveGuestNotes(workspace, fresh);
+}

@@ -13,7 +13,22 @@ export interface Workspace {
   groups: Group[];
   /** 그룹이 있을 때 보이는 '그룹 없음' 칸을 접었는지. */
   ungroupedCollapsed?: boolean;
+  /** '그룹 없음' 칸이 그룹들 사이 몇 번째 자리에 있는지. 없으면 맨 위. */
+  ungroupedAt?: number;
+  /** 예전 노트의 내용 있는 항목에 문서화 표시를 한 번 붙였는지(tree.markDocumented). */
+  docsMarked?: boolean;
   activeId: string;
+}
+
+/** 사이드바 칸 순서에서 '그룹 없음' 칸을 가리키는 id */
+export const UNGROUPED = "";
+
+/** 화면에 보이는 칸 순서: 그룹 id들 사이에 '그룹 없음'(UNGROUPED)을 끼운다. */
+export function sectionOrder(workspace: Pick<Workspace, "groups" | "ungroupedAt">): string[] {
+  const ids = workspace.groups.map((g) => g.id);
+  const at = Math.min(Math.max(workspace.ungroupedAt ?? 0, 0), ids.length);
+  ids.splice(at, 0, UNGROUPED);
+  return ids;
 }
 
 const groupOf = (topic: Topic) => topic.groupId ?? null;
@@ -57,9 +72,11 @@ export function setGroupCollapsed(workspace: Workspace, id: string, collapsed: b
 
 /** 그룹만 지우고 안의 주제는 그룹 밖으로 꺼낸다. */
 export function removeGroup(workspace: Workspace, id: string): Workspace {
+  const order = sectionOrder(workspace).filter((x) => x !== id);
   return {
     ...workspace,
     groups: workspace.groups.filter((g) => g.id !== id),
+    ungroupedAt: order.indexOf(UNGROUPED),
     topics: workspace.topics.map((t) => (t.groupId === id ? { ...t, groupId: undefined } : t)),
   };
 }
@@ -89,12 +106,20 @@ export function moveTopic(
   return { ...workspace, topics: rest };
 }
 
-/** 그룹을 beforeId 그룹 앞으로 옮긴다. beforeId가 없으면 맨 끝으로 간다. */
+/**
+ * 칸을 beforeId 칸 앞으로 옮긴다. beforeId가 null이면 맨 끝으로 간다.
+ * id·beforeId에 UNGROUPED를 주면 '그룹 없음' 칸을 가리킨다.
+ */
 export function moveGroup(workspace: Workspace, id: string, beforeId: string | null): Workspace {
-  const group = workspace.groups.find((g) => g.id === id);
-  if (!group || beforeId === id) return workspace;
-  const rest = workspace.groups.filter((g) => g.id !== id);
-  const at = beforeId ? rest.findIndex((g) => g.id === beforeId) : -1;
-  rest.splice(at < 0 ? rest.length : at, 0, group);
-  return { ...workspace, groups: rest };
+  const order = sectionOrder(workspace);
+  if (!order.includes(id) || beforeId === id) return workspace;
+  const rest = order.filter((x) => x !== id);
+  const at = beforeId === null ? -1 : rest.indexOf(beforeId);
+  rest.splice(at < 0 ? rest.length : at, 0, id);
+  const byId = new Map(workspace.groups.map((g) => [g.id, g]));
+  return {
+    ...workspace,
+    groups: rest.filter((x) => x !== UNGROUPED).map((x) => byId.get(x)!),
+    ungroupedAt: rest.indexOf(UNGROUPED),
+  };
 }

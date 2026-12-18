@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   addChild,
-  addKeyword,
-  removeKeyword,
   addSibling,
   assignBranchColors,
   BRANCH_COLORS,
+  PAINT_COLORS,
+  branchColor,
   createTopic,
+  docHasContent,
+  docSaved,
+  isSingle,
+  markDocumented,
+  setDocMark,
+  setDocumented,
   moveNode,
   neighbor,
   outlineNeighbor,
@@ -14,7 +20,9 @@ import {
   removeNode,
   renameNode,
   selectNode,
+  setNodePaint,
   setNodeStatus,
+  shownColor,
   toggleCollapsed,
   resizeNode,
   type Topic,
@@ -290,25 +298,6 @@ describe("상태", () => {
   });
 });
 
-describe("키워드", () => {
-  it("빈칸을 정리해 등록하고 같은 말은 한 번만 넣는다", () => {
-    const { topic, a } = sample();
-    const one = addKeyword(topic, a, "  의존성\n  주입 ");
-    expect(one.nodes[a].keywords).toEqual(["의존성 주입"]);
-    expect(addKeyword(one, a, "의존성 주입")).toBe(one);
-    expect(addKeyword(addKeyword(topic, a, "DI"), a, "di").nodes[a].keywords).toEqual(["DI"]);
-    expect(addKeyword(topic, a, "   ")).toBe(topic);
-  });
-
-  it("지우고, 다 지우면 칸을 없앤다", () => {
-    const { topic, a } = sample();
-    const two = addKeyword(addKeyword(topic, a, "A"), a, "B");
-    expect(removeKeyword(two, a, "A").nodes[a].keywords).toEqual(["B"]);
-    expect(removeKeyword(removeKeyword(two, a, "A"), a, "B").nodes[a].keywords).toBeUndefined();
-    expect(removeKeyword(two, a, "없음")).toBe(two);
-  });
-});
-
 describe("접기", () => {
   it("하위가 있는 항목만 접고 다시 펼 수 있다", () => {
     const { topic, a, b } = sample();
@@ -381,5 +370,89 @@ describe("방향 이동", () => {
     expect(neighbor(topic, a1, "down")).toBe(a2);
     expect(neighbor(topic, a2, "down")).toBe(a2);
     expect(neighbor(topic, a, "up")).toBe(a);
+  });
+});
+
+describe("색 지정", () => {
+  it("고른 색은 하위 항목까지 물들고, 비우면 원래 색으로 돌아간다", () => {
+    const base = createTopic("a", "mindmap");
+    const main = addChild(base, base.rootId);
+    const leaf = addChild(main.topic, main.id);
+    const auto = shownColor(leaf.topic, leaf.id);
+    const painted = setNodePaint(leaf.topic, main.id, 5);
+    expect(shownColor(painted, leaf.id)).toBe(BRANCH_COLORS[5]);
+    expect(shownColor(setNodePaint(painted, main.id), leaf.id)).toBe(auto);
+    expect(shownColor(painted, painted.rootId)).toBeUndefined();
+    // 메뉴에만 있는 색을 골라도 새 대주제의 색은 저절로 정해진다.
+    const extra = setNodePaint(leaf.topic, main.id, PAINT_COLORS.length - 1);
+    expect(shownColor(extra, leaf.id)).toBe(PAINT_COLORS[PAINT_COLORS.length - 1]);
+    const next = addChild(extra, extra.rootId);
+    expect(BRANCH_COLORS).toContain(shownColor(next.topic, next.id));
+  });
+
+  it("여러 대주제에 같은 색을 골라도 다시 불러올 때 바뀌지 않는다", () => {
+    let t = createTopic("a", "mindmap");
+    for (let i = 0; i < 3; i++) {
+      const added = addChild(t, t.rootId);
+      t = setNodePaint(added.topic, added.id, 2);
+    }
+    const loaded = assignBranchColors(t);
+    for (const id of loaded.nodes[loaded.rootId].children) expect(branchColor(loaded, id)).toBe(2);
+  });
+});
+
+describe("문서화", () => {
+  it("문서로 시작하면 중심 항목이 문서고, 하위 항목이 없으면 문서 한 장이다", () => {
+    const t = createTopic("a");
+    expect(t.nodes[t.rootId].doc).toBe(true);
+    expect(isSingle(t)).toBe(true);
+  });
+
+  it("마인드맵으로 시작하면 하위 항목이 없어도 문서 한 장이 아니고 문서도 없다", () => {
+    const t = createTopic("a", "mindmap");
+    expect(t.nodes[t.rootId].doc).toBeFalsy();
+    expect(isSingle(t)).toBe(false);
+  });
+
+  it("예전에 문서에서 뻗은 트리는 마지막 가지를 지워도 문서 한 장이 되지 않는다", () => {
+    const base = createTopic("a");
+    const { topic, id } = addChild(base, base.rootId);
+    const t = removeNode(topic, id);
+    expect(t.nodes[t.rootId].children).toEqual([]);
+    expect(isSingle(t)).toBe(false);
+  });
+
+  it("새 항목은 문서가 없고, 문서 만들기나 문서 저장으로 문서화된다", () => {
+    const base = createTopic("a", "mindmap");
+    const { topic, id } = addChild(base, base.rootId);
+    expect(topic.nodes[id].doc).toBeFalsy();
+    expect(setDocumented(topic, id).nodes[id].doc).toBe(true);
+    expect(docSaved(topic, id, 5).nodes[id]).toMatchObject({ doc: true, updatedAt: 5 });
+    const cleared = setDocMark(setDocumented(topic, id), id, false);
+    expect(cleared.nodes[id]).toMatchObject({ doc: false, title: topic.nodes[id].title });
+    expect(setDocMark(cleared, id, true).nodes[id].doc).toBe(true);
+  });
+
+  it("내용이 있는 문서만 내용으로 친다", () => {
+    expect(docHasContent(undefined)).toBe(false);
+    expect(docHasContent([{ type: "paragraph", content: [] }])).toBe(false);
+    expect(docHasContent([{ type: "heading", content: [] }])).toBe(false);
+    expect(docHasContent([{ type: "paragraph", content: [{ type: "text", text: "a" }] }])).toBe(
+      true,
+    );
+    expect(docHasContent([{ type: "image", content: undefined }])).toBe(true);
+  });
+
+  it("예전 노트는 내용이 있는 항목만 문서화한 것으로 표시한다", () => {
+    const base = createTopic("a", "mindmap");
+    const one = addChild(base, base.rootId);
+    const two = addChild(one.topic, base.rootId);
+    const marked = markDocumented(two.topic, {
+      [one.id]: [{ type: "paragraph", content: [{ type: "text", text: "a" }] }],
+      [two.id]: [{ type: "paragraph", content: [] }],
+    });
+    expect(marked.nodes[one.id].doc).toBe(true);
+    expect(marked.nodes[two.id].doc).toBeFalsy();
+    expect(markDocumented(marked, {})).toBe(marked);
   });
 });

@@ -1,5 +1,4 @@
 import { PRIORITY_LABELS, STATUS_LABELS, type NodePriority, type NodeStatus } from "../model/tree";
-import { READ_ONLY } from "../config";
 
 /** 트리, 목록, 모든 문서에서 제목 앞에 붙는 작은 상태 표시 */
 export function StatusMark({ status }: { status?: NodeStatus }) {
@@ -18,16 +17,16 @@ export function StatusMark({ status }: { status?: NodeStatus }) {
           <path
             d="M4.8 8.2 7 10.4l4.2-4.6"
             fill="none"
-            stroke="#fff"
-            strokeWidth="1.8"
+            className="status-check"
+            strokeWidth="1.6"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
         </>
       ) : (
         <>
-          <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="2" />
-          <path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
+          <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          <path d="M8 4.4a3.6 3.6 0 0 1 0 7.2z" fill="currentColor" />
         </>
       )}
     </svg>
@@ -35,7 +34,6 @@ export function StatusMark({ status }: { status?: NodeStatus }) {
 }
 
 const CHOICES: (NodeStatus | undefined)[] = [undefined, "doing", "done"];
-const PRIORITY_CHOICES: (NodePriority | undefined)[] = [undefined, "important"];
 
 /** '중요' 표시. 노란 별 하나. 일반이면 아무것도 붙이지 않는다. */
 export function PriorityMark({ priority }: { priority?: NodePriority }) {
@@ -49,14 +47,20 @@ export function PriorityMark({ priority }: { priority?: NodePriority }) {
       viewBox="0 0 16 16"
       aria-label={PRIORITY_LABELS[priority]}
     >
-      <path d={STAR} fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" />
+      <path
+        d={STAR}
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="1"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
 
 /**
  * 문서 위 '속성' 칸. 지금은 상태 하나뿐이다.
- * 펼칠지는 문서 위 '속성' 버튼이 정한다. 공개 사이트는 속성이 있으면 늘 펼친다.
+ * 펼칠지는 문서 위 '속성' 버튼이 정한다.
  */
 export function DocProperties({
   open,
@@ -75,60 +79,47 @@ export function DocProperties({
   onChange: (status?: NodeStatus) => void;
   onPriorityChange: (priority?: NodePriority) => void;
 }) {
-  // 공개 사이트는 보여 줄 속성이 하나라도 있으면 늘 펼친다.
   const priority = savedPriority === "important" ? savedPriority : undefined;
-  if (READ_ONLY && !status && !priority && !createdAt && !updatedAt) return null;
 
   return (
     <div className="doc-props">
-      {(open || READ_ONLY) && (
+      {open && (
         <div className="doc-props-panel">
           <div className="doc-props-heading">속성</div>
-          {/* 공개 사이트에서 상태가 없으면 상태 줄을 뺀다 */}
-          {(!READ_ONLY || status) && (
-            <div className="doc-props-row">
-              <span className="doc-props-label">
-                <PropIcon kind="status" />
-                상태
-              </span>
-              <div className="doc-props-choices">
-                {(READ_ONLY ? (status ? [status] : []) : CHOICES).map((choice) => (
-                  <button
-                    key={choice ?? "none"}
-                    className={`doc-props-choice ${choice === status ? "active" : ""}`}
-                    aria-pressed={choice === status}
-                    disabled={READ_ONLY}
-                    onClick={() => onChange(choice)}
-                  >
-                    <StatusMark status={choice} />
-                    {choice ? STATUS_LABELS[choice] : "없음"}
-                  </button>
-                ))}
-              </div>
+          <div className="doc-props-row">
+            <span className="doc-props-label">
+              <PropIcon kind="status" />
+              상태
+            </span>
+            <div className="doc-props-choices">
+              {CHOICES.map((choice) => (
+                <button
+                  key={choice ?? "none"}
+                  className={`doc-props-choice ${choice === status ? "active" : ""}`}
+                  aria-pressed={choice === status}
+                  onClick={() => onChange(choice)}
+                >
+                  <StatusMark status={choice} />
+                  {choice ? STATUS_LABELS[choice] : "없음"}
+                </button>
+              ))}
             </div>
-          )}
-          {(!READ_ONLY || priority) && (
-            <div className="doc-props-row">
-              <span className="doc-props-label">
-                <PropIcon kind="priority" />
-                중요도
-              </span>
-              <div className="doc-props-choices">
-                {(READ_ONLY ? (priority ? [priority] : []) : PRIORITY_CHOICES).map((choice) => (
-                  <button
-                    key={choice ?? "none"}
-                    className={`doc-props-choice ${choice === priority ? "active" : ""}`}
-                    aria-pressed={choice === priority}
-                    disabled={READ_ONLY}
-                    onClick={() => onPriorityChange(choice)}
-                  >
-                    <PriorityMark priority={choice} />
-                    {choice ? PRIORITY_LABELS[choice] : "일반"}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          </div>
+          <div className="doc-props-row">
+            <span className="doc-props-label">
+              <PropIcon kind="priority" />
+              중요
+            </span>
+            <button
+              className="doc-props-switch"
+              role="switch"
+              aria-label="중요"
+              aria-checked={Boolean(priority)}
+              onClick={() => onPriorityChange(priority ? undefined : "important")}
+            >
+              <span className="menu-switch" />
+            </button>
+          </div>
           <div className="doc-props-row">
             <span className="doc-props-label">
               <PropIcon kind="created" />
@@ -158,7 +149,8 @@ function formatDate(time?: number): string {
 }
 
 /** 16칸 상자 안의 다섯 꼭지 별 */
-const STAR = "M8 1.8l1.85 3.85 4.2.55-3.08 2.92.78 4.17L8 11.27l-3.75 2.02.78-4.17L1.95 6.2l4.2-.55z";
+const STAR =
+  "M8 1.8l1.85 3.85 4.2.55-3.08 2.92.78 4.17L8 11.27l-3.75 2.02.78-4.17L1.95 6.2l4.2-.55z";
 
 /** 속성 이름 앞의 작은 아이콘 */
 function PropIcon({ kind }: { kind: "status" | "priority" | "created" | "updated" }) {

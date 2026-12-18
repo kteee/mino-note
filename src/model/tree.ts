@@ -7,6 +7,11 @@ export interface TreeNode {
   side?: Side;
   /** 루트 바로 아래 항목에만 쓴다. BRANCH_COLORS의 순번이다. */
   color?: number;
+  /**
+   * 사용자가 직접 고른 색. PAINT_COLORS의 순번이고 하위 항목까지 물든다. 없으면 저절로 정해진 색을 쓴다.
+   * 저절로 정하는 color는 겹치면 다시 나눠 주므로(assignBranchColors) 고른 색은 따로 둔다.
+   */
+  paint?: number;
   /** 사용자가 정한 항목 폭(px). 없으면 글 길이에 맞춘다. */
   width?: number;
   /** 하위 항목을 접어 두었는지. 하위 항목이 없으면 의미가 없다. */
@@ -19,8 +24,13 @@ export interface TreeNode {
   status?: NodeStatus;
   /** 문서 속성의 중요도. 없으면 일반이다. */
   priority?: NodePriority;
-  /** 문서에서 골라 등록한 키워드. 등록한 순서대로다. */
+  /** 예전 키워드 기능으로 저장된 값. 지금은 쓰지 않지만 저장된 노트에 남아 있을 수 있다. */
   keywords?: string[];
+  /**
+   * 문서화한 항목인지. 트리가 있는 주제에서는 문서화한 항목을 골랐을 때만 문서 칸이 열린다.
+   * '문서 만들기'를 누르거나 문서를 저장하면 켜진다. 예전 노트는 내용이 있는 항목에 켜 준다(markDocumented).
+   */
+  doc?: boolean;
 }
 
 export interface Topic {
@@ -33,6 +43,8 @@ export interface Topic {
   view?: TopicView;
   /** 트리를 숨기고 문서를 화면 전체로 볼지. */
   docWide?: boolean;
+  /** 마인드맵으로 시작한 주제. 하위 항목이 없어도 문서 한 장이 아니라 마인드맵으로 보인다. */
+  mindmap?: boolean;
   nodes: Record<string, TreeNode>;
 }
 
@@ -57,16 +69,73 @@ export const BRANCH_COLORS = [
   "#7c8798",
 ];
 
+/** 루트의 기본 색. styles.css의 --root와 같다. */
+export const ROOT_COLOR = "#4f5bd5";
+
+/** 메뉴에서 고를 수 있는 색. 앞쪽은 저절로 나눠 주는 BRANCH_COLORS이고, 저장된 순번이 밀리지 않게 뒤에만 덧붙인다. */
+export const PAINT_COLORS = [...BRANCH_COLORS, ROOT_COLOR, "#3aaed8", "#8fb43a", "#a5745a"];
+
 const newId = () => crypto.randomUUID();
 
-export function createTopic(title: string): Topic {
+export type TopicKind = "doc" | "mindmap";
+
+/** 새 주제. 문서로 시작하면 중심 항목이 바로 문서가 되고, 마인드맵으로 시작하면 문서 없이 시작한다. */
+export function createTopic(title: string, kind: TopicKind = "doc"): Topic {
   const rootId = newId();
+  const root: TreeNode = { id: rootId, title, parent: null, children: [], createdAt: Date.now() };
   return {
     id: newId(),
     rootId,
     selectedId: rootId,
-    nodes: { [rootId]: { id: rootId, title, parent: null, children: [], createdAt: Date.now() } },
+    ...(kind === "mindmap" ? { mindmap: true } : {}),
+    nodes: { [rootId]: kind === "doc" ? { ...root, doc: true } : root },
   };
+}
+
+/** 문서 한 장짜리 주제인지. 이런 주제는 트리 없이 문서만 보여 준다. */
+export function isSingle(topic: Topic): boolean {
+  return !topic.mindmap && topic.nodes[topic.rootId].children.length === 0;
+}
+
+/** 항목을 문서화한다. */
+export function setDocumented(topic: Topic, id: string): Topic {
+  const node = topic.nodes[id];
+  if (!node || node.doc) return topic;
+  return { ...topic, nodes: patch(topic, { ...node, doc: true }) };
+}
+
+/** 문서를 지웠거나(false) 지운 문서를 되살렸다(true). 항목은 그대로 둔다. */
+export function setDocMark(topic: Topic, id: string, doc: boolean): Topic {
+  const node = topic.nodes[id];
+  if (!node || Boolean(node.doc) === doc) return topic;
+  return { ...topic, nodes: patch(topic, { ...node, doc }) };
+}
+
+/** 글이 없어도 내용으로 치는 블록(그림, 표, 코드 등). 글 블록은 글자가 있어야 내용으로 친다. */
+const TEXT_BLOCKS = new Set([
+  "paragraph",
+  "heading",
+  "bulletListItem",
+  "numberedListItem",
+  "checkListItem",
+  "quote",
+]);
+
+/** 문서에 쓴 내용이 있는지 */
+export function docHasContent(blocks: unknown[] | undefined): boolean {
+  return (blocks ?? []).some((b) => {
+    const block = b as { type?: string; content?: unknown; children?: unknown[] };
+    if (block.children?.length) return true;
+    if (block.type && !TEXT_BLOCKS.has(block.type)) return true;
+    return Array.isArray(block.content) ? block.content.length > 0 : Boolean(block.content);
+  });
+}
+
+/** 내용이 있는 문서의 항목을 문서화한 것으로 표시한다(문서화 표시가 없던 예전 노트용). */
+export function markDocumented(topic: Topic, docs: Record<string, unknown[]>): Topic {
+  const changed = Object.values(topic.nodes).filter((n) => !n.doc && docHasContent(docs[n.id]));
+  if (!changed.length) return topic;
+  return { ...topic, nodes: patch(topic, ...changed.map((n) => ({ ...n, doc: true }))) };
 }
 
 function patch(topic: Topic, ...changed: TreeNode[]): Record<string, TreeNode> {
@@ -127,32 +196,11 @@ export function setNodePriority(topic: Topic, id: string, priority?: NodePriorit
   return { ...topic, nodes: patch(topic, { ...node, priority }) };
 }
 
-/** 키워드로 쓸 글자. 줄바꿈과 겹친 빈칸을 한 칸으로 줄이고 너무 길면 자른다. */
-export function cleanKeyword(text: string): string {
-  return text.replace(/\s+/g, " ").trim().slice(0, KEYWORD_MAX);
-}
-
-const KEYWORD_MAX = 60;
-
-/** 키워드를 등록한다. 비었거나 이미 있으면(대소문자 무시) 그대로 둔다. */
-export function addKeyword(topic: Topic, id: string, text: string): Topic {
+/** 색을 정한다. 비우면 저절로 정해진 색으로 돌아간다. */
+export function setNodePaint(topic: Topic, id: string, paint?: number): Topic {
   const node = topic.nodes[id];
-  const word = cleanKeyword(text);
-  if (!node || !word) return topic;
-  const keywords = node.keywords ?? [];
-  if (keywords.some((k) => k.toLowerCase() === word.toLowerCase())) return topic;
-  return { ...topic, nodes: patch(topic, { ...node, keywords: [...keywords, word] }) };
-}
-
-/** 키워드를 지운다. 마지막 하나를 지우면 칸 자체를 없앤다. */
-export function removeKeyword(topic: Topic, id: string, word: string): Topic {
-  const node = topic.nodes[id];
-  if (!node?.keywords?.includes(word)) return topic;
-  const keywords = node.keywords.filter((k) => k !== word);
-  return {
-    ...topic,
-    nodes: patch(topic, { ...node, keywords: keywords.length ? keywords : undefined }),
-  };
+  if (!node || node.paint === paint) return topic;
+  return { ...topic, nodes: patch(topic, { ...node, paint }) };
 }
 
 /** 제목이나 문서를 고친 시각을 남긴다. '모든 문서'의 최근 수정순 정렬에 쓴다. */
@@ -160,6 +208,13 @@ export function touchNode(topic: Topic, id: string, time: number): Topic {
   const node = topic.nodes[id];
   if (!node) return topic;
   return { ...topic, nodes: patch(topic, { ...node, updatedAt: time }) };
+}
+
+/** 문서를 저장했다. 고친 시각을 남기고, 문서를 쓴 항목이니 문서화한 것으로 표시한다. */
+export function docSaved(topic: Topic, id: string, time: number): Topic {
+  const node = topic.nodes[id];
+  if (!node) return topic;
+  return { ...topic, nodes: patch(topic, { ...node, updatedAt: time, doc: true }) };
 }
 
 const NODE_MIN_WIDTH = 60;
@@ -198,7 +253,26 @@ function lighterSide(topic: Topic): Side {
 }
 
 export function branchColor(topic: Topic, id: string): number {
-  return (topic.nodes[id].color ?? 0) % BRANCH_COLORS.length;
+  const node = topic.nodes[id];
+  return (node.paint ?? node.color ?? 0) % PAINT_COLORS.length;
+}
+
+/** 직접 고른 색. 고르지 않았으면 undefined */
+export function paintOf(topic: Topic, id: string): string | undefined {
+  const paint = topic.nodes[id]?.paint;
+  return paint === undefined ? undefined : PAINT_COLORS[paint % PAINT_COLORS.length];
+}
+
+/** 화면에 칠해지는 색. 자기나 가장 가까운 윗항목이 고른 색, 없으면 대주제 색이다. 루트는 고른 색만 있다. */
+export function shownColor(topic: Topic, id: string): string | undefined {
+  let current = id;
+  while (current !== topic.rootId) {
+    const node: TreeNode = topic.nodes[current];
+    if (node.paint !== undefined || node.parent === topic.rootId || !node.parent)
+      return PAINT_COLORS[branchColor(topic, current)];
+    current = node.parent;
+  }
+  return paintOf(topic, id);
 }
 
 /**
@@ -227,7 +301,11 @@ export function assignBranchColors(topic: Topic): Topic {
 
 function nextColor(topic: Topic): number {
   const used = BRANCH_COLORS.map(() => 0);
-  for (const c of topic.nodes[topic.rootId].children) used[branchColor(topic, c)]++;
+  for (const c of topic.nodes[topic.rootId].children) {
+    const color = branchColor(topic, c);
+    // 메뉴에만 있는 색은 나눠 줄 색이 아니라서 세지 않는다.
+    if (color < used.length) used[color]++;
+  }
   return used.indexOf(Math.min(...used));
 }
 
@@ -301,7 +379,9 @@ export function removeNode(topic: Topic, id: string): Topic {
   const selectedId = isInSubtree(topic, id, topic.selectedId)
     ? (children[index] ?? children[index - 1] ?? parent.id)
     : topic.selectedId;
-  return { ...topic, nodes, selectedId };
+  // 마지막 가지를 지워도 문서 한 장으로 바뀌지 않게 마인드맵으로 표시한다. 문서 한 장에서는 가지를 다시 만들 수 없다.
+  const emptied = !parent.parent && children.length === 0;
+  return { ...topic, nodes, selectedId, ...(emptied ? { mindmap: true } : {}) };
 }
 
 export function canMove(topic: Topic, id: string, targetId: string, place: Place): boolean {
