@@ -26,10 +26,10 @@ const KATEX_CSS = "https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css
 
 /** 따로 연 HTML 파일에서도 앱에서 보던 모양에 가깝게 보이도록 하는 최소한의 꾸밈 */
 const PAGE_CSS = `
-body { margin: 0; background: #fff; color: #2b2f36; font-family: "Noto Sans KR", "Malgun Gothic", sans-serif; font-size: 16px; line-height: 1.6; }
+body { margin: 0; background: #fff; color: #2b2f36; font-family: "Noto Sans KR", "Malgun Gothic", sans-serif; font-size: 14px; line-height: 1.6; }
 main { max-width: 760px; margin: 0 auto; padding: 56px 24px 96px; }
 h1.doc-title { font-size: 32px; line-height: 1.3; margin: 0 0 24px; }
-h2 { font-size: 24px; } h3 { font-size: 20px; } h4 { font-size: 17px; }
+h2 { font-size: 22px; } h3 { font-size: 18px; } h4 { font-size: 15px; }
 p { margin: 4px 0; }
 blockquote { margin: 8px 0; padding: 0 0 0 14px; border-left: 3px solid #c9ccd2; }
 pre { background: #f5f6f8; padding: 12px 14px; border-radius: 6px; overflow-x: auto; font-size: 14px; }
@@ -37,7 +37,7 @@ code { font-family: Consolas, "D2Coding", monospace; }
 ul, ol { padding-left: 24px; margin: 4px 0; }
 li[data-checked] { list-style: none; display: flex; gap: 8px; align-items: baseline; margin-left: -22px; }
 li[data-checked="true"] p { text-decoration: line-through; color: #a3a8b2; }
-table { border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+table { border-collapse: collapse; margin: 8px 0; font-size: 13px; }
 th, td { border: 1px solid #dfe1e5; padding: 6px 10px; min-width: 80px; vertical-align: top; }
 th { background: #eef0f3; font-weight: 600; text-align: left; }
 td p, th p { margin: 0; }
