@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ContactModal } from "./ContactModal";
 import { STORAGE_FULL, storedBytes } from "../data/db";
 import { BAD_BACKUP, type WorkspaceActions } from "../data/useWorkspace";
-import { accountEmail } from "../data/firebase";
+import { accountCreated, accountEmail } from "../data/firebase";
 import { USAGE_LIMIT, formatBytes } from "../data/usage";
+import { reportError } from "../data/errorLog";
 
 interface Props {
   /** 로그인하지 않은 방문자일 때만 준다. 있으면 계정 대신 로그인 칸을 보여 준다. */
@@ -15,6 +16,13 @@ interface Props {
   actions: WorkspaceActions;
   /** 가져오기·내보내기 결과를 알린다 */
   onMessage: (message: string) => void;
+}
+
+/** 가입일을 2026년 12월 18일처럼 적는다. 알 수 없으면 빈 글자. */
+function joinedDay(): string {
+  const at = new Date(accountCreated());
+  if (Number.isNaN(at.getTime())) return "";
+  return `${at.getFullYear()}년 ${at.getMonth() + 1}월 ${at.getDate()}일`;
 }
 
 const failed = (e: unknown, message: string) =>
@@ -34,7 +42,7 @@ async function exportBackup(actions: WorkspaceActions, say: (message: string) =>
     link.click();
     URL.revokeObjectURL(url);
   } catch (e) {
-    console.error(e);
+    reportError(e, "backup export");
     say("백업 파일을 만들지 못했습니다.");
   }
 }
@@ -45,7 +53,7 @@ async function importBackup(actions: WorkspaceActions, file: File, say: (message
     say(count ? `노트 ${count}개를 가져왔습니다.` : "이미 있는 노트라 가져올 것이 없습니다.");
   } catch (e) {
     const bad = e instanceof SyntaxError || (e instanceof Error && e.message === BAD_BACKUP);
-    if (!bad) console.error(e);
+    if (!bad) reportError(e, "backup import");
     say(bad ? "MiNo 백업 파일이 아닙니다." : failed(e, "백업을 가져오지 못했습니다."));
   }
 }
@@ -125,6 +133,7 @@ export function AccountMenu({
   const fileRef = useRef<HTMLInputElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const email = accountEmail();
+  const joined = visitor ? "" : joinedDay();
   const [used, setUsed] = useState<number | null>(null);
 
   // 메뉴를 열 때마다 다시 잰다.
@@ -167,6 +176,18 @@ export function AccountMenu({
               로그인
             </button>
           )}
+          {!visitor && (
+            <div className="account-head" onClick={(e) => e.stopPropagation()}>
+              <span className="account-initial" aria-hidden="true">
+                {email.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="account-head-text">
+                <span className="account-head-email">{email}</span>
+                <span className="account-head-kind">Google 계정</span>
+              </span>
+            </div>
+          )}
+          {!visitor && <div className="context-menu-line" />}
           {!visitor && used !== null && (
             <div className="account-usage" onClick={(e) => e.stopPropagation()}>
               <div className="account-usage-text">
@@ -187,17 +208,27 @@ export function AccountMenu({
               </div>
             </div>
           )}
-          {!visitor && used !== null && <div className="context-menu-line" />}
+          {!visitor && <div className="context-menu-line" />}
           {/* 자주 쓰지 않는 것은 한 칸에 묶고, 올리거나 누르면 옆에 펼친다. */}
           {!visitor && (
             <Submenu
-              label="계정"
+              label="계정 정보"
               open={sub === "account"}
               setOpen={(on) => setSub(on ? "account" : null)}
             >
-              <button role="menuitem" onClick={onSignOut}>
-                로그아웃
-              </button>
+              <dl className="account-facts" onClick={(e) => e.stopPropagation()}>
+                <dt>이메일</dt>
+                <dd>{email}</dd>
+                {joined && (
+                  <>
+                    <dt>가입일</dt>
+                    <dd>{joined}</dd>
+                  </>
+                )}
+                <dt>로그인 방식</dt>
+                <dd>Google</dd>
+              </dl>
+              <div className="context-menu-line" />
               <button role="menuitem" className="danger" onClick={onWithdraw}>
                 회원 탈퇴
               </button>
@@ -208,17 +239,17 @@ export function AccountMenu({
             open={sub === "data"}
             setOpen={(on) => setSub(on ? "data" : null)}
           >
-            {guest > 0 && (
-              <button role="menuitem" onClick={onGuestNotes}>
-                브라우저에서 노트 가져오기 ({guest})
-              </button>
-            )}
             <button role="menuitem" onClick={() => void exportBackup(actions, onMessage)}>
               백업 내보내기
             </button>
             <button role="menuitem" onClick={() => fileRef.current?.click()}>
               백업 가져오기
             </button>
+            {guest > 0 && (
+              <button role="menuitem" onClick={onGuestNotes}>
+                브라우저에서 노트 가져오기 ({guest})
+              </button>
+            )}
           </Submenu>
           <Submenu
             label="약관 및 문의"
@@ -238,6 +269,12 @@ export function AccountMenu({
               문의하기
             </button>
           </Submenu>
+          {!visitor && <div className="context-menu-line" />}
+          {!visitor && (
+            <button role="menuitem" onClick={onSignOut}>
+              로그아웃
+            </button>
+          )}
         </div>
       )}
       <button

@@ -60,6 +60,9 @@ function currentUser(): User {
 /** 사이드바에 보여 줄 로그인한 계정의 이메일 */
 export const accountEmail = () => auth().currentUser?.email ?? "";
 
+/** 계정을 만든 때(가입일). 계정 메뉴에 보여 준다. */
+export const accountCreated = () => auth().currentUser?.metadata.creationTime ?? "";
+
 /** 탈퇴하기 전에 본인인지 다시 확인한다. 다른 구글 계정을 고르면 실패한다. */
 export async function confirmIdentity() {
   await reauthenticateWithPopup(currentUser(), new GoogleAuthProvider());
