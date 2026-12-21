@@ -1,5 +1,6 @@
 import { TERMS_VERSION } from "../config";
 import * as cloud from "./cloud";
+import { reportError } from "./errorLog";
 
 /** 이 브라우저에서 동의를 확인한 계정과 약관 버전. 열 때마다 서버에 묻지 않으려고 둔다. */
 const AGREED_KEY = "logic-note:agreed";
@@ -22,7 +23,7 @@ export async function checkConsent(account: string): Promise<ConsentState> {
     }
     return (await cloud.fetchSavedAt()) === 0 ? "join" : "renew";
   } catch (e) {
-    console.error("[consent]", e);
+    reportError(e, "consent check");
     return "ok";
   }
 }

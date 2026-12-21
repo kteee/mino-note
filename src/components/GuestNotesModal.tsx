@@ -6,6 +6,7 @@ import type { Notes } from "../model/sample";
 import { docText } from "../model/docText";
 import { isSingle, type Topic } from "../model/tree";
 import { TopicIcon } from "./Sidebar";
+import { reportError } from "../data/errorLog";
 
 interface Props {
   actions: WorkspaceActions;
@@ -80,7 +81,7 @@ export function GuestNotesModal({ actions, onMessage, onClose }: Props) {
       onMessage(count ? `노트 ${count}개를 가져왔습니다.` : "가져올 노트가 없습니다.");
       onClose();
     } catch (e) {
-      console.error(e);
+      reportError(e, "guest import");
       onMessage(
         e instanceof Error && e.message === STORAGE_FULL
           ? "저장 공간이 부족하여 가져오지 못했습니다."

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { confirmIdentity } from "../data/firebase";
+import { reportError } from "../data/errorLog";
 
 interface Props {
   /** 노트와 계정을 지운다 */
@@ -38,7 +39,7 @@ export function WithdrawModal({ onWithdraw, onClose }: Props) {
       await onWithdraw();
       // 탈퇴가 끝나면 로그아웃되면서 AuthGate가 페이지를 새로 불러온다.
     } catch (e) {
-      console.error("[withdraw]", e);
+      reportError(e, "withdraw");
       setBusy(false);
       setError("탈퇴를 완료하지 못했습니다. 다시 시도해 주세요.");
     }

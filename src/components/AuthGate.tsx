@@ -6,6 +6,7 @@ import { CLOUD, deleteLogin, pinAccount, signOut, watchUser } from "../data/fire
 import { welcomed } from "../data/welcome";
 import { JoinScreen } from "./JoinScreen";
 import { StartScreen } from "./StartScreen";
+import { reportError } from "../data/errorLog";
 
 const JUST_JOINED_MS = 60 * 60 * 1000;
 
@@ -64,7 +65,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         else void signOut();
       }}
       onAgree={() => {
-        agree(account).catch((e) => console.error("[consent]", e));
+        agree(account).catch((e) => reportError(e, "consent save"));
         setReady(true);
       }}
     />

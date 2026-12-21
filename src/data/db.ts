@@ -17,6 +17,7 @@ import { createGuide, createSample, type Notes } from "../model/sample";
 import { CLOUD, deleteLogin } from "./firebase";
 import * as cloud from "./cloud";
 import { jsonBytes, USAGE_LIMIT } from "./usage";
+import { reportError } from "./errorLog";
 
 export type { Workspace };
 
@@ -378,7 +379,7 @@ function upload(write: Promise<void>, workspace: null | undefined, docIds: strin
   write
     .then(() => markSynced(workspace, docIds, at))
     .catch((e) => {
-      console.error("[cloud]", e);
+      reportError(e, "cloud upload");
       reportCloudError(
         "클라우드에 올리지 못했습니다. 이 기기에는 저장돼 있어서, 다시 열면 다시 올립니다.",
       );
@@ -427,7 +428,7 @@ async function loadCloud(): Promise<Workspace | undefined> {
   }
   seenSavedAt = remote.savedAt;
   const daily = cloud.saveDailyHistory(remote).catch((e) => {
-    console.error("[cloud] daily history", e);
+    reportError(e, "cloud daily history");
     return false;
   });
 
@@ -529,7 +530,7 @@ async function loadCloud(): Promise<Workspace | undefined> {
   if (lostWorkspace || Object.keys(lostDocs).length) {
     cloud
       .saveHistory(`conflict-${cloud.stamp()}`, lostWorkspace, lostDocs)
-      .catch((e) => console.error("[cloud] conflict history", e));
+      .catch((e) => reportError(e, "cloud conflict history"));
   }
 
   // 이 기기 쪽이 더 나중인 것은 올린다.
@@ -547,7 +548,7 @@ async function loadCloud(): Promise<Workspace | undefined> {
   if (old.length) {
     daily
       .then((saved) => (saved ? cloud.deleteDocs(old) : undefined))
-      .catch((e) => console.error("[cloud] clean up", e));
+      .catch((e) => reportError(e, "cloud clean up"));
   }
   // 처음 가입한 계정은 빈 화면 대신 사용법 하나로 시작한다. 클라우드에 문서가 하나라도 있으면
   // 트리만 잃은 계정일 수 있어서 넣지 않는다(새 트리가 생기면 남은 문서가 정리될 수 있다).

@@ -6,6 +6,9 @@ import "./styles.css";
 import { App } from "./App";
 import { AuthGate } from "./components/AuthGate";
 import { PolicyPage, policyAt } from "./components/PolicyPage";
+import { watchErrors } from "./data/errorLog";
+
+watchErrors();
 
 const policy = policyAt(window.location.pathname);
 

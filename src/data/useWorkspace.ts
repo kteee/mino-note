@@ -19,6 +19,7 @@ import {
   saveWorkspace,
   type Workspace,
 } from "./db";
+import { reportError } from "./errorLog";
 
 const HISTORY_LIMIT = 100;
 const SAVE_DELAY = 250;
@@ -53,7 +54,8 @@ export function useWorkspace(onSaveError: () => void) {
     window.clearTimeout(timer.current);
     if (!dirty.current || !current.current) return;
     dirty.current = false;
-    saveWorkspace(current.current).catch(() => {
+    saveWorkspace(current.current).catch((e) => {
+      reportError(e, "save workspace");
       dirty.current = true;
       onError.current();
     });
@@ -98,7 +100,7 @@ export function useWorkspace(onSaveError: () => void) {
       // 저장 공간이 부족해질 때 브라우저가 노트를 지우지 못하게 요청한다.
       navigator.storage?.persist?.();
     })().catch((e) => {
-      console.error(e);
+      reportError(e, "load");
       if (CLOUD) setLoadFailed(true);
       else onError.current();
     });

@@ -42,6 +42,7 @@ import { DocToc } from "./DocToc";
 import { shrinkImage } from "./shrinkImage";
 import { storedBytes } from "../data/db";
 import { USAGE_LIMIT, embeddedBytes, formatBytes } from "../data/usage";
+import { reportError } from "../data/errorLog";
 
 const SAVE_DELAY = 400;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -168,7 +169,10 @@ function LoadedEditor({ nodeId, initial, handle, discard, onError, onSaved }: Lo
       pending.current = null;
       saveDoc(nodeId, blocks)
         .then(() => onSaved(nodeId))
-        .catch(() => onError(SAVE_ERROR));
+        .catch((e) => {
+          reportError(e, "save doc");
+          onError(SAVE_ERROR);
+        });
     };
     const onHide = () => {
       if (document.visibilityState === "hidden") flush();
