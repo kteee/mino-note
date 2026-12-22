@@ -13,6 +13,7 @@ import { isSingle, type TopicKind } from "./model/tree";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { WithdrawModal } from "./components/WithdrawModal";
 import { GuestNotesModal } from "./components/GuestNotesModal";
+import { ConflictsModal } from "./components/ConflictsModal";
 import { GuestCautionModal } from "./components/GuestCautionModal";
 import { NoticeModal } from "./components/NoticeModal";
 import { cautionPending, markWelcomed } from "./data/welcome";
@@ -181,6 +182,8 @@ export function App() {
 
   const [guestNotes, setGuestNotes] = useState(false);
   const closeGuestNotes = useCallback(() => setGuestNotes(false), []);
+  const [conflicts, setConflicts] = useState(false);
+  const closeConflicts = useCallback(() => setConflicts(false), []);
   // 로그인하기 전에 이 브라우저에서 쓴 노트가 있으면 가져올지 묻는다. 창을 연 동안 한 번만 묻고,
   // 그 뒤로는 계정 메뉴의 '데이터 관리'에서 가져온다.
   const loaded = workspace !== null;
@@ -417,6 +420,7 @@ export function App() {
             onDeleteTopic={deleteTopic}
             onWithdraw={() => setWithdrawing(true)}
             onGuestNotes={() => setGuestNotes(true)}
+            onConflicts={() => setConflicts(true)}
             onError={showError}
             onCollapse={() => changeSidebar(false)}
           />
@@ -534,6 +538,9 @@ export function App() {
       {withdrawing && <WithdrawModal onWithdraw={actions.deleteAccount} onClose={closeWithdraw} />}
       {caution && <GuestCautionModal onClose={closeCaution} />}
       {notices.length > 0 && <NoticeModal notices={notices} onClose={closeNotices} />}
+      {conflicts && (
+        <ConflictsModal actions={actions} onMessage={showError} onClose={closeConflicts} />
+      )}
       {guestNotes && (
         <GuestNotesModal actions={actions} onMessage={showError} onClose={closeGuestNotes} />
       )}

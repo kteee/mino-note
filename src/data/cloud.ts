@@ -4,8 +4,9 @@
 //   users/<uid>/meta/workspace       트리·주제 전체
 //   users/<uid>/meta/consent         { version, agreedAt, over14 }  동의한 약관 버전과 일시
 //   users/<uid>/docs/<항목 id>        항목마다 문서
-//   users/<uid>/history/<이름>        예전 모습. 최근 40개, 90일까지. 날짜별, 통째로 바꾸기 직전(replaced-*),
-//                                     두 기기에서 따로 고쳐 한쪽이 밀려났을 때(conflict-*)
+//   users/<uid>/history/<이름>        밀려난 내용. 최근 10개, 30일까지.
+//                                     두 기기에서 따로 고쳐 한쪽이 밀려났을 때(conflict-*) 남긴다.
+//                                     예전에 남긴 날짜별·replaced-* 기록도 같은 기준으로 정리한다.
 //
 // 값은 JSON 글자로 넣는다(Firestore는 배열 안 배열·undefined를 못 넣는다).
 // 문서 하나는 1MB까지라, 사진이 들어 큰 문서는 parts 아래 여러 조각으로 나눠 넣는다.
@@ -23,13 +24,14 @@ import {
   type DocumentReference,
   type WriteBatch,
 } from "firebase/firestore";
+import type { ConflictRecord } from "../model/conflicts";
 import type { Workspace } from "../model/workspace";
 import { firestore, uid } from "./firebase";
 
 /** 조각 하나의 글자 수. 한글 한 글자가 3바이트여도 1MB를 넘지 않게 잡았다. */
 const PART_CHARS = 300_000;
-const KEEP_HISTORY = 40;
-const KEEP_HISTORY_MS = 90 * 24 * 60 * 60 * 1000;
+const KEEP_HISTORY = 10;
+const KEEP_HISTORY_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface Stamped<T> {
   value: T;
@@ -264,35 +266,43 @@ export async function deleteEverything() {
   if ((await read()).some((left) => left.docs.length > 0)) throw new Error("notes left");
 }
 
-async function pruneHistory() {
+/** 밀려난 내용(conflict-*)을 최근 것부터 읽는다. 보관 기한이 지난 것은 뺀다. */
+export async function listConflicts(): Promise<ConflictRecord[]> {
+  const all = await getDocs(query(collection(user(), "history"), orderBy("at", "desc")));
+  const limit = Date.now() - KEEP_HISTORY_MS;
+  const kept = all.docs.filter(
+    (h, i) => i < KEEP_HISTORY && Number(h.data().at) >= limit && h.id.startsWith("conflict-"),
+  );
+  return Promise.all(
+    kept.map(async (h) => {
+      const inside = await getDocs(collection(h.ref, "docs"));
+      const docs = await Promise.all(
+        inside.docs.map(
+          async (d) => [d.id, (await readBlob<unknown[]>(d.ref, d.data())).value] as const,
+        ),
+      );
+      return {
+        name: h.id,
+        at: Number(h.data().at),
+        workspace: (await readBlob<Workspace | null>(h.ref, h.data())).value,
+        docs: Object.fromEntries(docs),
+      };
+    }),
+  );
+}
+
+/** 밀려난 내용 하나를 안에 든 문서까지 지운다. 충돌 기록(conflict-*)만 지운다. */
+export async function deleteConflict(name: string) {
+  if (!name.startsWith("conflict-")) throw new Error("not a conflict record");
+  await deleteHistory(historyRef(name));
+}
+
+/** 밀려난 내용 중 30일이 지났거나 10개를 넘는 것을 지운다. */
+export async function pruneHistory() {
   const all = await getDocs(query(collection(user(), "history"), orderBy("at", "desc")));
   const limit = Date.now() - KEEP_HISTORY_MS;
   const old = all.docs.filter((h, i) => i >= KEEP_HISTORY || Number(h.data().at) < limit);
   for (const h of old) await deleteHistory(h.ref);
-}
-
-function today() {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-/**
- * 그날 처음 열 때, 고치기 전 모습을 날짜 이름으로 남긴다. 새로 남겼으면 true.
- * 이미 지운 노트의 문서는 빼서, 지운 내용이 새 기록에 계속 이어지지 않게 한다.
- */
-export async function saveDailyHistory(state: CloudState): Promise<boolean> {
-  if (!state.workspace) return false;
-  const name = today();
-  if ((await getDoc(historyRef(name))).exists()) return false;
-  const live = new Set(state.workspace.value.topics.flatMap((t) => Object.keys(t.nodes)));
-  const docs = Object.fromEntries(
-    Object.entries(state.docs)
-      .filter(([id]) => live.has(id))
-      .map(([id, d]) => [id, d.value]),
-  );
-  await saveHistory(name, state.workspace.value, docs);
-  return true;
 }
 
 export function stamp() {

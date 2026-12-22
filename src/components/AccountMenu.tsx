@@ -13,6 +13,8 @@ interface Props {
   onWithdraw?: () => void;
   /** 로그인 전에 쓴 노트를 골라 가져오는 창을 연다 */
   onGuestNotes?: () => void;
+  /** 여러 기기에서 고쳐 반영되지 않은 내용을 보는 창을 연다 */
+  onConflicts?: () => void;
   actions: WorkspaceActions;
   /** 가져오기·내보내기 결과를 알린다 */
   onMessage: (message: string) => void;
@@ -120,6 +122,7 @@ export function AccountMenu({
   onSignOut,
   onWithdraw,
   onGuestNotes,
+  onConflicts,
   actions,
   onMessage,
 }: Props) {
@@ -248,6 +251,11 @@ export function AccountMenu({
             {guest > 0 && (
               <button role="menuitem" onClick={onGuestNotes}>
                 브라우저에서 노트 가져오기 ({guest})
+              </button>
+            )}
+            {onConflicts && (
+              <button role="menuitem" onClick={onConflicts}>
+                충돌 기록
               </button>
             )}
           </Submenu>

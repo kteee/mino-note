@@ -48,6 +48,8 @@ interface Props {
   onWithdraw: () => void;
   /** 로그인 전에 쓴 노트를 골라 가져오는 창을 연다 */
   onGuestNotes: () => void;
+  /** 여러 기기에서 고쳐 반영되지 않은 내용을 보는 창을 연다 */
+  onConflicts: () => void;
   onError: (message: string) => void;
   onCollapse: () => void;
 }
@@ -88,6 +90,7 @@ export function Sidebar({
   onDeleteTopic,
   onWithdraw,
   onGuestNotes,
+  onConflicts,
   actions,
   onCreated,
   onError,
@@ -592,6 +595,7 @@ export function Sidebar({
             }}
             onWithdraw={onWithdraw}
             onGuestNotes={onGuestNotes}
+            onConflicts={onConflicts}
             actions={actions}
             onMessage={onError}
           />

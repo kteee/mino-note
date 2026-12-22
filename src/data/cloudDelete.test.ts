@@ -83,28 +83,33 @@ it("탈퇴한 계정의 노트·조각·예전 모습을 모두 지우고, 다�
   expect(left("b")).toEqual(before);
 });
 
-it("이전 기록은 90일이 지나면 지우고, 지운 노트의 문서는 새 기록에 넣지 않는다", async () => {
+it("충돌 기록은 30일이 지나면 지우고, 남은 충돌 기록만 문서와 함께 읽는다", async () => {
   who.uid = "a";
   const topic = tree.createTopic("노트");
   const value: Workspace = { topics: [topic], groups: [], activeId: topic.id };
   const day = 24 * 60 * 60 * 1000;
   for (const [name, days] of [
-    ["old", 91],
-    ["kept", 89],
+    ["conflict-old", 31],
+    ["conflict-kept", 29],
+    ["2026-12-20", 1],
   ] as const) {
     await cloud.saveHistory(name, value, { [topic.rootId]: [] });
     const path = `users/a/history/${name}`;
     data.set(path, { ...data.get(path), at: Date.now() - days * day });
   }
-  const docs = { [topic.rootId]: { value: [1], savedAt: 1 }, gone: { value: [2], savedAt: 1 } };
-  const state = { workspace: { value, savedAt: 1 }, docs, savedAt: 1 };
-  expect(await cloud.saveDailyHistory(state)).toBe(true);
-  expect(await cloud.saveDailyHistory(state)).toBe(false);
+  await cloud.pruneHistory();
   const paths = left("a");
-  expect(paths.some((p) => p.includes("/history/old"))).toBe(false);
-  expect(paths).toContain("users/a/history/kept");
-  expect(paths.some((p) => p.endsWith(`/docs/${topic.rootId}`))).toBe(true);
-  expect(paths.some((p) => p.endsWith("/docs/gone"))).toBe(false);
+  expect(paths.some((p) => p.includes("/history/conflict-old"))).toBe(false);
+  expect(paths).toContain("users/a/history/conflict-kept");
+  expect(paths).toContain(`users/a/history/conflict-kept/docs/${topic.rootId}`);
+  const found = await cloud.listConflicts();
+  expect(found.map((r) => r.name)).toEqual(["conflict-kept"]);
+  expect(found[0].workspace).toEqual(value);
+  expect(found[0].docs).toEqual({ [topic.rootId]: [] });
+  await expect(cloud.deleteConflict("2026-12-20")).rejects.toThrow();
+  await cloud.deleteConflict("conflict-kept");
+  expect(left("a").some((p) => p.includes("/history/conflict-kept"))).toBe(false);
+  expect(left("a")).toContain("users/a/history/2026-12-20");
 });
 
 it("약관 동의는 계정마다 따로 기록하고, 동의한 적이 없으면 없다고 알린다", async () => {

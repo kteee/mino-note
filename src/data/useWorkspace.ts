@@ -3,6 +3,7 @@ import * as tree from "../model/tree";
 import type { Place, Side, Topic, TopicView } from "../model/tree";
 import * as groups from "../model/workspace";
 import { CLOUD } from "./firebase";
+import { conflictCopies, conflictTitles, type ConflictRecord } from "../model/conflicts";
 import { addGuestNotes } from "../model/guestNotes";
 import type { Notes } from "../model/sample";
 import {
@@ -12,6 +13,8 @@ import {
   deleteAccount,
   hasRemoteChanges,
   loadAllDocs,
+  loadConflicts,
+  removeConflict,
   loadWorkspace,
   parseBackup,
   readGuestNotes,
@@ -201,6 +204,22 @@ export function useWorkspace(onSaveError: () => void) {
         if (!added) return 0;
         await add(added);
         await dropGuestNotes(added.workspace, ids);
+        return added.count;
+      },
+      /** 두 기기에서 따로 고쳐 밀려난 내용과, 그 안에 든 것의 제목들 */
+      conflicts: async () =>
+        (await loadConflicts()).map((record) => ({
+          record,
+          titles: conflictTitles(record, current.current!),
+        })),
+      /** 밀려난 내용 하나를 서버에서 지운다. 되돌릴 수 없다. */
+      deleteConflict: (name: string) => removeConflict(name),
+      /** 밀려난 내용을 지금 노트 뒤에 사본으로 붙인다. 붙인 개수를 준다. */
+      restoreConflict: async (record: ConflictRecord) => {
+        flush();
+        const added = conflictCopies(record, current.current!, await loadAllDocs());
+        if (!added) return 0;
+        await add(added);
         return added.count;
       },
       /** 지금 노트 전체를 백업 파일에 담을 모습으로 만든다. */

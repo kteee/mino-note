@@ -20,7 +20,6 @@ const fake = {
   savedAt: 0,
   history: [] as { name: string; workspace: Workspace | null; docs: Record<string, unknown[]> }[],
   offline: false,
-  daily: true,
   loginFails: false,
   steps: [] as string[],
 };
@@ -82,7 +81,7 @@ vi.mock("./cloud", () => ({
   ) => {
     fake.history.push(structuredClone({ name, workspace, docs }));
   },
-  saveDailyHistory: async () => fake.daily,
+  pruneHistory: async () => {},
   deleteDocs: async (ids: string[]) => {
     for (const id of ids) delete fake.docs[id];
   },
@@ -126,7 +125,6 @@ beforeEach(() => {
   fake.savedAt = 0;
   fake.history = [];
   fake.offline = false;
-  fake.daily = true;
   fake.loginFails = false;
   fake.steps = [];
 });
@@ -269,16 +267,8 @@ describe("클라우드 동기화", () => {
     await settle();
     expect(Object.keys(fake.docs).sort()).toEqual([a, b, "recent"].sort());
 
-    // 예전 모습을 남기지 못했으면 정리하지 않는다.
-    put();
-    fake.daily = false;
-    await (await device()).loadWorkspace();
-    await settle();
-    expect(Object.keys(fake.docs)).toContain("gone");
-
     // 클라우드 트리가 비어 있거나 없으면 아무것도 지우지 않는다.
     put();
-    fake.daily = true;
     fake.workspace = { value: notes("새 주제"), savedAt: 5 };
     await (await device()).loadWorkspace();
     fake.workspace = null;

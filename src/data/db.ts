@@ -121,6 +121,12 @@ export async function storedBytes(): Promise<number> {
   return bytes;
 }
 
+/** 두 기기에서 따로 고쳐 밀려난 내용을 서버에서 읽는다. 클라우드에 저장하지 않을 때는 없다. */
+export const loadConflicts = async () => (syncing() ? cloud.listConflicts() : []);
+
+/** 밀려난 내용 하나를 서버에서 지운다. */
+export const removeConflict = (name: string) => cloud.deleteConflict(name);
+
 /** 저장 공간을 다 썼는지. 다 썼으면 새 마인드맵과 문서를 만들지 못하게 한다. */
 export const storageFull = async () => (await storedBytes()) >= USAGE_LIMIT;
 
@@ -418,6 +424,20 @@ export function oldDocs(
 
 type StampedDocs = Record<string, cloud.Stamped<unknown[]>>;
 
+const PRUNED_KEY = "pruned";
+
+/** 기한이 지난 예전 모습을 정리한다. 목록을 통째로 읽어야 해서 이 기기에서 하루에 한 번만 한다. */
+async function pruneHistoryDaily() {
+  try {
+    const day = new Date().toDateString();
+    if ((await get<string>(PRUNED_KEY, store)) === day) return;
+    await cloud.pruneHistory();
+    await set(PRUNED_KEY, day, store);
+  } catch (e) {
+    reportError(e, "cloud history clean up");
+  }
+}
+
 async function loadCloud(): Promise<Workspace | undefined> {
   const local = await get<Workspace>(WORKSPACE_KEY, store);
   let remote: cloud.CloudState;
@@ -430,10 +450,7 @@ async function loadCloud(): Promise<Workspace | undefined> {
     throw e;
   }
   seenSavedAt = remote.savedAt;
-  const daily = cloud.saveDailyHistory(remote).catch((e) => {
-    reportError(e, "cloud daily history");
-    return false;
-  });
+  void pruneHistoryDaily();
 
   const info: SyncInfo = (await get<SyncInfo>(SYNC_KEY, store)) ?? { docs: {} };
   /** 클라우드 저장 전에 쓰던 노트는 시각을 따로 안 남겨서, 마지막 저장 시각으로 대신한다. */
@@ -546,13 +563,9 @@ async function loadCloud(): Promise<Workspace | undefined> {
     );
   }
 
-  // 지운 노트의 문서를 정리한다. 그날의 예전 모습을 남긴 다음에만 한다.
+  // 지운 노트의 문서를 정리한다.
   const old = oldDocs(remote, workspace);
-  if (old.length) {
-    daily
-      .then((saved) => (saved ? cloud.deleteDocs(old) : undefined))
-      .catch((e) => reportError(e, "cloud clean up"));
-  }
+  if (old.length) cloud.deleteDocs(old).catch((e) => reportError(e, "cloud clean up"));
   // 처음 가입한 계정은 빈 화면 대신 사용법 하나로 시작한다. 클라우드에 문서가 하나라도 있으면
   // 트리만 잃은 계정일 수 있어서 넣지 않는다(새 트리가 생기면 남은 문서가 정리될 수 있다).
   if (local || cw || Object.keys(remote.docs).length) return workspace;
