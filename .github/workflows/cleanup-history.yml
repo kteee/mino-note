@@ -1,0 +1,48 @@
+# 보관 기한(30일, 계정당 10개)이 지난 충돌 기록을 모든 계정에서 지운다.
+# 앱은 이용자가 접속할 때만 정리하므로, 오래 접속하지 않는 계정의 기록은 여기서 지운다.
+#
+# 준비:
+#   - Settings > Secrets and variables > Actions > Secrets 에 FIREBASE_SERVICE_ACCOUNT (관리자 키 JSON 전체)
+#   - 같은 화면 Variables 에 CLEANUP_APPLY = true 를 넣어야 예약 실행이 실제로 지운다.
+#     넣기 전에는 지울 대상만 보여 준다.
+name: 만료된 충돌 기록 정리
+
+on:
+  schedule:
+    # 매일 04:30 (한국 시간). cron 은 UTC 기준이다.
+    - cron: "30 19 * * *"
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 실제로 삭제 (끄면 대상만 확인)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cleanup-history
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 만료된 충돌 기록 정리
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          APPLY: ${{ github.event_name == 'schedule' && vars.CLEANUP_APPLY == 'true' || inputs.apply == true }}
+        run: |
+          if [ "$APPLY" = "true" ]; then
+            node scripts/cleanup-history.mjs --apply
+          else
+            node scripts/cleanup-history.mjs
+          fi
