@@ -132,7 +132,9 @@ export function ConflictsModal({ actions, onMessage, onClose }: Props) {
           </ul>
         )}
         <p className="conflicts-note">
-          충돌 기록은 최근 10개까지, 30일간 보관됩니다. 삭제한 기록은 복구할 수 없습니다.
+          충돌 기록은 최근 10개까지, 30일간 보관됩니다.
+          <br />
+          삭제한 기록은 복구할 수 없습니다.
         </p>
         <div className="modal-actions">
           <button type="button" onClick={onClose}>
