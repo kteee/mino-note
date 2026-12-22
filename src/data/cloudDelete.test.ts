@@ -34,6 +34,11 @@ vi.mock("firebase/firestore", () => {
       data: () => data.get(r.path),
       ref: r,
     }),
+    getDocFromServer: async (r: { path: string }) => ({
+      exists: () => data.has(r.path),
+      data: () => data.get(r.path),
+      ref: r,
+    }),
     setDoc: async (r: { path: string }, d: Record<string, unknown>) => void data.set(r.path, d),
     deleteDoc: async (r: { path: string }) => {
       if (!who.stuck) data.delete(r.path);
@@ -125,4 +130,62 @@ it("지운 뒤에도 남은 것이 있으면 실패로 알린다", async () => {
   await fill("a");
   who.stuck = true;
   await expect(cloud.deleteEverything()).rejects.toThrow();
+});
+
+/** 한글과 사진이 섞인, 문서 하나의 크기 제한을 넘는 문서 */
+const bigDoc = (mark: string) => [
+  {
+    type: "paragraph",
+    content: [{ type: "text", text: `${mark} ${"가나다라마".repeat(90_000)}`, styles: {} }],
+  },
+  { type: "image", props: { url: `data:image/png;base64,${"A1b2".repeat(120_000)}` } },
+];
+const partsOf = (id: string) => left("a").filter((p) => p.startsWith(`users/a/docs/${id}/parts/`));
+
+it("큰 문서는 여러 조각으로 나눠 저장하고, 읽으면 저장한 그대로 다시 합친다", async () => {
+  who.uid = "a";
+  const big = bigDoc("처음");
+  await cloud.putDoc("big", big, 10);
+  await cloud.putDoc("small", [{ type: "paragraph" }], 11);
+
+  // 본체에는 내용 없이 조각 수만 있고, 조각마다 정해진 크기를 넘지 않는다.
+  expect(data.get("users/a/docs/big")).toMatchObject({ savedAt: 10, partsKey: "10" });
+  expect(data.get("users/a/docs/big")?.json).toBeUndefined();
+  expect(partsOf("big").length).toBe(data.get("users/a/docs/big")?.parts);
+  expect(partsOf("big").length).toBeGreaterThan(1);
+  for (const p of partsOf("big"))
+    expect((data.get(p)?.s as string).length).toBeLessThanOrEqual(300_000);
+  // 작은 문서는 나누지 않는다.
+  expect(partsOf("small")).toEqual([]);
+
+  const all = await cloud.fetchAll();
+  expect(all.docs.big).toEqual({ value: big, savedAt: 10 });
+  expect(all.docs.small.value).toEqual([{ type: "paragraph" }]);
+  expect((await cloud.fetchDocs(["big", "none"])).big.value).toEqual(big);
+});
+
+it("큰 문서를 다시 저장하면 예전 조각을 지우고, 작아지면 조각 없이 저장한다", async () => {
+  who.uid = "a";
+  await cloud.putDoc("big", bigDoc("처음"), 10);
+  const next = [...bigDoc("고침"), { type: "paragraph" }];
+  await cloud.putDoc("big", next, 20);
+  expect(partsOf("big").every((p) => p.includes("/parts/20-"))).toBe(true);
+  expect((await cloud.fetchAll()).docs.big).toEqual({ value: next, savedAt: 20 });
+
+  // 본체가 조각을 가리키지 않게 되면, 남은 조각이 있어도 본체의 내용을 읽는다.
+  await cloud.putDoc("big", [{ type: "paragraph" }], 30);
+  expect(data.get("users/a/docs/big")?.parts).toBeUndefined();
+  expect((await cloud.fetchAll()).docs.big).toEqual({
+    value: [{ type: "paragraph" }],
+    savedAt: 30,
+  });
+});
+
+it("큰 문서를 지우면 조각까지 지운다", async () => {
+  who.uid = "a";
+  await cloud.putDoc("big", bigDoc("처음"), 10);
+  await cloud.putDoc("keep", bigDoc("남김"), 11);
+  await cloud.deleteDocs(["big"]);
+  expect(left("a").filter((p) => p.includes("/docs/big"))).toEqual([]);
+  expect((await cloud.fetchAll()).docs.keep.value).toEqual(bigDoc("남김"));
 });
