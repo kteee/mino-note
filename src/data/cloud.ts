@@ -15,6 +15,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   getDocsFromServer,
   orderBy,
@@ -202,7 +203,19 @@ export function putMany(
   return writeBlobs(blobs, markState(savedAt));
 }
 
-/** 지운 노트의 문서를 정리한다. */
+/** 문서 몇 개만 서버에서 읽는다. 없는 문서는 빠진다. */
+export async function fetchDocs(ids: string[]): Promise<CloudState["docs"]> {
+  const docs: CloudState["docs"] = {};
+  await Promise.all(
+    ids.map(async (id) => {
+      const snap = await getDocFromServer(docRef(id));
+      if (snap.exists()) docs[id] = await readBlob<unknown[]>(snap.ref, snap.data());
+    }),
+  );
+  return docs;
+}
+
+/** 지운 노트의 문서를 조각까지 지운다. */
 export async function deleteDocs(ids: string[]) {
   await Promise.all(ids.map((id) => deleteBlob(docRef(id))));
 }

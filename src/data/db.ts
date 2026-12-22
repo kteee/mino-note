@@ -4,6 +4,7 @@ import {
   del,
   delMany,
   get,
+  getMany,
   keys,
   set,
   setMany,
@@ -33,6 +34,7 @@ const GUEST_DB = "logic-note-guest";
 export function openStore(account: string | null) {
   if (account === OWNER_UID) store = createStore("logic-note", "kv");
   else store = createStore(account === null ? GUEST_DB : `logic-note-${account}`, "kv");
+  lastLive = undefined;
 }
 
 /** 노트를 클라우드에 저장하는 중인지. 로그인하지 않았으면 이 브라우저에만 저장한다. */
@@ -78,20 +80,52 @@ export async function loadWorkspace(): Promise<Workspace | undefined> {
   return get<Workspace>(WORKSPACE_KEY, store);
 }
 
+const liveIds = (workspace: Workspace | undefined) =>
+  new Set(workspace?.topics.flatMap((t) => Object.keys(t.nodes)) ?? []);
+
+/** 마지막으로 저장한 트리에 있던 항목. 무엇을 지웠고 무엇을 되살렸는지 가리는 데 쓴다. */
+let lastLive: Set<string> | undefined;
+
 export async function saveWorkspace(workspace: Workspace) {
   if (erasing) return;
   const savedAt = Date.now();
-  await setMany(
-    [
-      [WORKSPACE_KEY, workspace],
-      [SAVED_AT_KEY, savedAt],
-    ],
-    store,
-  );
-  if (syncing()) {
-    await markLocal(null, [], savedAt);
-    upload(cloud.putWorkspace(workspace, savedAt), null, [], savedAt);
+  const write = () =>
+    setMany(
+      [
+        [WORKSPACE_KEY, workspace],
+        [SAVED_AT_KEY, savedAt],
+      ],
+      store,
+    );
+  if (!syncing()) return write();
+
+  // 지운 항목의 문서는 클라우드에서도 지우고, 실행 취소로 되살린 항목의 문서는 다시 올린다.
+  const live = liveIds(workspace);
+  const before = lastLive ?? liveIds(await get<Workspace>(WORKSPACE_KEY, store));
+  lastLive = live;
+  const removed = [...before].filter((id) => !live.has(id));
+  const added = [...live].filter((id) => !before.has(id));
+  const restored: StampedDocs = {};
+  if (added.length) {
+    const docs = await getMany<unknown[]>(
+      added.map((id) => DOC_PREFIX + id),
+      store,
+    );
+    added.forEach((id, i) => {
+      if (docs[i]) restored[id] = { value: docs[i], savedAt };
+    });
   }
+  if (removed.length || added.length) await markGone(removed, added);
+  await write();
+  const ids = Object.keys(restored);
+  await markLocal(null, ids, savedAt);
+  const put = ids.length
+    ? cloud.putMany({ value: workspace, savedAt }, restored, savedAt)
+    : cloud.putWorkspace(workspace, savedAt);
+  // 트리가 올라간 뒤에 문서를 지운다. 먼저 지우면 다른 기기가 그 문서를 다시 올린다.
+  void upload(put, null, ids, savedAt).then((ok) => {
+    if (ok) return flushGone();
+  });
 }
 
 export const loadDoc = (nodeId: string) => get<unknown[]>(DOC_PREFIX + nodeId, store);
@@ -108,7 +142,7 @@ export async function saveDoc(nodeId: string, blocks: unknown[]) {
   );
   if (syncing()) {
     await markLocal(undefined, [nodeId], savedAt);
-    upload(cloud.putDoc(nodeId, blocks, savedAt), undefined, [nodeId], savedAt);
+    void upload(cloud.putDoc(nodeId, blocks, savedAt), undefined, [nodeId], savedAt);
   }
 }
 
@@ -256,8 +290,9 @@ export async function addNotes(added: Notes) {
   info.workspace = { at, synced: info.workspace?.synced ?? 0 };
   for (const id of ids) info.docs[id] = { at, synced: 0 };
   await setMany([...writes, [SYNC_KEY, info]], store);
+  lastLive = liveIds(added.workspace);
   const docs = Object.fromEntries(ids.map((id) => [id, { value: added.docs[id], savedAt: at }]));
-  upload(cloud.putMany({ value: added.workspace, savedAt: at }, docs, at), null, ids, at);
+  void upload(cloud.putMany({ value: added.workspace, savedAt: at }, docs, at), null, ids, at);
 }
 
 // ───────────── 백업 파일 ─────────────
@@ -384,16 +419,130 @@ async function markSynced(workspace: null | undefined, docIds: string[], at: num
  * 클라우드에 올리는 건 기다리지 않는다. 인터넷이 끊겨 있으면 Firestore가 연결될 때까지 붙들고 있다가 올리고,
  * 그 전에 창을 닫아도 다음에 열 때 이 기기 쪽이 더 나중이라 다시 올라간다.
  */
-function upload(write: Promise<void>, workspace: null | undefined, docIds: string[], at: number) {
-  write
+function upload(
+  write: Promise<void>,
+  workspace: null | undefined,
+  docIds: string[],
+  at: number,
+): Promise<boolean> {
+  return write
     .then(() => markSynced(workspace, docIds, at))
-    .catch((e) => {
-      reportError(e, "cloud upload");
-      reportCloudError(
-        "클라우드에 올리지 못했습니다. 이 기기에는 저장돼 있어서, 다시 열면 다시 올립니다.",
-      );
-    });
+    .then(
+      () => true,
+      (e) => {
+        reportError(e, "cloud upload");
+        reportCloudError(
+          "클라우드에 올리지 못했습니다. 이 기기에는 저장돼 있어서, 다시 열면 다시 올립니다.",
+        );
+        return false;
+      },
+    );
 }
+
+// ───────────── 지운 문서 ─────────────
+//
+// 항목을 지우면 그 문서를 클라우드에서도 바로 지운다. 지울 문서는 이 기기에 적어 두어서,
+// 인터넷이 끊겼거나 지우다 실패해도 다음에 저장하거나 열 때 다시 지운다.
+// 이 기기의 문서는 실행 취소로 되살릴 수 있게 다음에 열 때까지 남겨 둔다.
+
+const GONE_KEY = "gone";
+
+/** 클라우드에서 지울 문서. 값은 이 기기가 그 문서를 클라우드와 마지막으로 맞춘 시각이다. */
+type Gone = Record<string, number>;
+
+/** 지운 항목을 지울 문서로 적고, 되살린 항목은 뺀다. 문서가 없던 항목은 적지 않는다. */
+async function markGone(removed: string[], restored: string[]) {
+  const info = await get<SyncInfo>(SYNC_KEY, store);
+  const saved = new Set(await keys<string>(store));
+  const gone = removed.filter((id) => info?.docs[id] || saved.has(DOC_PREFIX + id));
+  await update<Gone>(
+    GONE_KEY,
+    (old) => {
+      const next: Gone = { ...old };
+      for (const id of gone) next[id] = info?.docs[id]?.synced ?? 0;
+      for (const id of restored) delete next[id];
+      return next;
+    },
+    store,
+  );
+  // 지운 문서는 고친 시각도 잊는다. 남겨 두면 다음에 열 때 올리지 못한 글로 보인다.
+  if (gone.length) {
+    await update<SyncInfo>(
+      SYNC_KEY,
+      (old) => {
+        const next: SyncInfo = old ?? { docs: {} };
+        for (const id of gone) delete next.docs[id];
+        return next;
+      },
+      store,
+    );
+  }
+}
+
+let flushing: Promise<void> = Promise.resolve();
+
+/** 지울 문서를 클라우드에서 지운다. 한 번에 하나씩 돌린다. */
+function flushGone(): Promise<void> {
+  flushing = flushing.then(deleteGone, deleteGone);
+  return flushing;
+}
+
+async function deleteGone() {
+  if (!syncing() || erasing) return;
+  const from = store;
+  const gone = (await get<Gone>(GONE_KEY, from)) ?? {};
+  const ids = Object.keys(gone);
+  if (!ids.length) return;
+  try {
+    // 다른 기기가 그사이 고친 문서는 지우기 전에 충돌 기록으로 남긴다.
+    const remote = await cloud.fetchDocs(ids);
+    const mine = await getMany<unknown[]>(
+      ids.map((id) => DOC_PREFIX + id),
+      from,
+    );
+    const lost: Record<string, unknown[]> = {};
+    ids.forEach((id, i) => {
+      const c = remote[id];
+      if (!c || c.savedAt <= gone[id]) return;
+      if (JSON.stringify(c.value) !== JSON.stringify(mine[i])) lost[id] = c.value;
+    });
+    if (Object.keys(lost).length) await cloud.saveHistory(`conflict-${cloud.stamp()}`, null, lost);
+    await cloud.deleteDocs(ids);
+    let after: Gone = {};
+    await update<Gone>(
+      GONE_KEY,
+      (old) => {
+        after = { ...old };
+        const next: Gone = { ...old };
+        for (const id of ids) if (next[id] === gone[id]) delete next[id];
+        return next;
+      },
+      from,
+    );
+    // 지우는 사이에 실행 취소로 되살린 문서는 다시 올린다.
+    const back = ids.filter((id) => !(id in after));
+    if (back.length && from === store) {
+      const at = Date.now();
+      const docs: StampedDocs = {};
+      back.forEach((id) => {
+        const value = mine[ids.indexOf(id)];
+        if (value) docs[id] = { value, savedAt: at };
+      });
+      const again = Object.keys(docs);
+      if (again.length) {
+        await markLocal(undefined, again, at);
+        void upload(cloud.putMany(null, docs, at), undefined, again, at);
+      }
+    }
+  } catch (e) {
+    // 적어 둔 것은 그대로 남아서 다음에 다시 지운다.
+    reportError(e, "cloud delete");
+  }
+}
+
+// 인터넷이 다시 연결되면 지우지 못한 문서를 다시 지운다.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function")
+  window.addEventListener("online", () => void flushGone());
 
 /** 다른 기기에서 그 뒤에 고친 게 있는지. 있으면 새로 불러와야 한다. */
 export async function hasRemoteChanges(): Promise<boolean> {
@@ -405,6 +554,7 @@ const KEEP_DELETED_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * 클라우드에 남은 문서 중 어느 트리에도 없고, 고친 지 30일이 넘은 것.
+ * 지운 문서는 지울 때 바로 지우므로(deleteGone), 여기서는 그때 지우지 못하고 남은 것만 치운다.
  * 다른 기기에서 방금 만든 항목은 트리보다 문서가 먼저 올라올 수 있어서 최근 것은 건드리지 않는다.
  * 트리를 제대로 읽지 못했을 때는 아무것도 고르지 않는다.
  */
@@ -453,6 +603,7 @@ async function loadCloud(): Promise<Workspace | undefined> {
   void pruneHistoryDaily();
 
   const info: SyncInfo = (await get<SyncInfo>(SYNC_KEY, store)) ?? { docs: {} };
+  const gone = (await get<Gone>(GONE_KEY, store)) ?? {};
   /** 클라우드 저장 전에 쓰던 노트는 시각을 따로 안 남겨서, 마지막 저장 시각으로 대신한다. */
   const legacyAt = (await get<number>(SAVED_AT_KEY, store)) ?? (local ? lastEdit(local) : 0);
   const localDocs: Record<string, unknown[]> = {};
@@ -486,13 +637,18 @@ async function loadCloud(): Promise<Workspace | undefined> {
     workspace = cw.value;
   }
 
-  // 문서. 지금 트리에 없는 항목의 문서는 받지 않는다.
-  const live = new Set(workspace?.topics.flatMap((t) => Object.keys(t.nodes)) ?? []);
+  // 문서. 지금 트리에 없는 항목의 문서는 받지도 올리지도 않는다(지운 문서가 되살아나지 않게).
+  const live = liveIds(workspace);
   for (const id of new Set([...Object.keys(localDocs), ...Object.keys(remote.docs)])) {
     const l = localDocs[id];
     const c = remote.docs[id];
     const at = info.docs[id]?.at ?? 0;
     const synced = info.docs[id]?.synced ?? 0;
+    if (workspace && !live.has(id)) {
+      // 다른 기기에서 지운 문서를 이 기기에서 고치고 있었으면, 고친 내용을 남긴다.
+      if (l && !(id in gone) && at > synced) lostDocs[id] = l;
+      continue;
+    }
     if (l && (!c || at > c.savedAt)) {
       if (c && c.savedAt > synced) lostDocs[id] = c.value;
       pushDocs[id] = { value: l, savedAt: at || legacyAt || Date.now() };
@@ -553,15 +709,29 @@ async function loadCloud(): Promise<Workspace | undefined> {
       .catch((e) => reportError(e, "cloud conflict history"));
   }
 
-  // 이 기기 쪽이 더 나중인 것은 올린다.
+  // 지우려던 문서가 지금 트리에 다시 있으면(다른 기기 쪽 트리를 받았으면) 지우지 않는다.
+  if (workspace) {
+    lastLive = live;
+    if (Object.keys(gone).some((id) => live.has(id))) {
+      await update<Gone>(
+        GONE_KEY,
+        (old) => Object.fromEntries(Object.entries(old ?? {}).filter(([id]) => !live.has(id))),
+        store,
+      );
+    }
+  }
+
+  // 이 기기 쪽이 더 나중인 것은 올린다. 지울 문서는 트리가 올라간 뒤에 지운다.
   if (pushWorkspace || pushIds.length) {
-    upload(
+    void upload(
       cloud.putMany(pushWorkspace, pushDocs, pushAt),
       pushWorkspace ? null : undefined,
       pushIds,
       pushAt,
-    );
-  }
+    ).then((ok) => {
+      if (ok) return flushGone();
+    });
+  } else void flushGone();
 
   // 지운 노트의 문서를 정리한다.
   const old = oldDocs(remote, workspace);
