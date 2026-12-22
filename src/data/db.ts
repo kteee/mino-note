@@ -121,6 +121,9 @@ export async function storedBytes(): Promise<number> {
   return bytes;
 }
 
+/** 저장 공간을 다 썼는지. 다 썼으면 새 마인드맵과 문서를 만들지 못하게 한다. */
+export const storageFull = async () => (await storedBytes()) >= USAGE_LIMIT;
+
 /** 검색에 쓰려고 모든 문서를 항목 id별로 읽는다. */
 export async function loadAllDocs(): Promise<Record<string, unknown[]>> {
   const docs: Record<string, unknown[]> = {};

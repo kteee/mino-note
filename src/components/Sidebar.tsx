@@ -22,6 +22,8 @@ import {
 } from "../model/dragLayout";
 import type { WorkspaceActions } from "../data/useWorkspace";
 import { GUEST } from "../config";
+import { storageFull } from "../data/db";
+import { FULL_MESSAGE } from "../data/usage";
 import { CLOUD, signIn, signOut } from "../data/firebase";
 import { AccountMenu } from "./AccountMenu";
 import { GroupNameModal } from "./GroupNameModal";
@@ -116,8 +118,11 @@ export function Sidebar({
     setMenu(same ? null : { kind, groupId, x, y: r.bottom + 4 });
   };
 
-  const create = (kind: TopicKind, groupId?: string) =>
+  /** 저장 공간을 다 썼으면 만들지 않고 알린다. 용량을 재지 못했을 때는 만들게 둔다. */
+  const create = async (kind: TopicKind, groupId?: string) => {
+    if (await storageFull().catch(() => false)) return onError(FULL_MESSAGE);
     onCreated(actions.createTopic(groupId, kind), kind);
+  };
 
   useEffect(() => {
     if (!menu) return;
