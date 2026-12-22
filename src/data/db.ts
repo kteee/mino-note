@@ -35,6 +35,7 @@ export function openStore(account: string | null) {
   if (account === OWNER_UID) store = createStore("logic-note", "kv");
   else store = createStore(account === null ? GUEST_DB : `logic-note-${account}`, "kv");
   lastLive = undefined;
+  knownTrees = new Set();
 }
 
 /** 노트를 클라우드에 저장하는 중인지. 로그인하지 않았으면 이 브라우저에만 저장한다. */
@@ -117,8 +118,56 @@ export async function saveWorkspace(workspace: Workspace) {
   }
   if (removed.length || added.length) await markGone(removed, added);
   await write();
+  await markLocal(null, Object.keys(restored), savedAt);
+  // 올리는 순서가 뒤바뀌지 않게 하나씩 보낸다. 이 기기에는 이미 저장했으므로 기다리지 않는다.
+  const send = () => sendWorkspace(workspace, live, restored, savedAt);
+  sending = sending.then(send).catch((e) => reportError(e, "cloud upload"));
+}
+
+let sending: Promise<void> = Promise.resolve();
+
+/**
+ * 이 창이 클라우드에 있다고 아는 트리의 저장 시각. 클라우드의 트리가 이 중에 없으면
+ * 다른 기기가 그사이 트리를 고친 것이다.
+ */
+let knownTrees = new Set<number>();
+
+/**
+ * 트리를 클라우드에 올린다. 창을 오래 열어 두면 그사이 다른 기기가 고친 트리를 모르는 채
+ * 예전 트리로 덮어쓰게 되므로, 올리기 전에 클라우드의 트리를 보고 다른 기기 것이면 충돌 기록으로 남긴다.
+ */
+async function sendWorkspace(
+  workspace: Workspace,
+  live: Set<string>,
+  restored: StampedDocs,
+  savedAt: number,
+) {
+  const from = store;
+  let back: string[];
+  try {
+    back = await keepOtherTree(live);
+  } catch (e) {
+    // 남기지 못했으면 덮어쓰지 않는다. 이 기기에는 저장돼 있어서 다음에 저장하거나 열 때 다시 올린다.
+    reportError(e, "cloud conflict history");
+    reportCloudError(
+      "클라우드에 올리지 못했습니다. 이 기기에는 저장돼 있어서, 다시 열면 다시 올립니다.",
+    );
+    return;
+  }
+  if (from !== store || erasing) return;
+  // 다른 기기가 지운 항목이 이 트리로 되살아나면, 문서도 같이 올려야 빈 문서가 되지 않는다.
+  const more = back.filter((id) => !restored[id]);
+  if (more.length) {
+    const docs = await getMany<unknown[]>(
+      more.map((id) => DOC_PREFIX + id),
+      from,
+    );
+    more.forEach((id, i) => {
+      if (docs[i]) restored[id] = { value: docs[i], savedAt };
+    });
+  }
   const ids = Object.keys(restored);
-  await markLocal(null, ids, savedAt);
+  knownTrees.add(savedAt);
   const put = ids.length
     ? cloud.putMany({ value: workspace, savedAt }, restored, savedAt)
     : cloud.putWorkspace(workspace, savedAt);
@@ -126,6 +175,39 @@ export async function saveWorkspace(workspace: Workspace) {
   void upload(put, null, ids, savedAt).then((ok) => {
     if (ok) return flushGone();
   });
+}
+
+/**
+ * 클라우드의 트리가 다른 기기에서 고친 것이면 충돌 기록으로 남긴다. 그 트리에만 있는 항목은 문서까지 남긴다.
+ * 이 기기의 트리에만 있는 항목(다른 기기가 지웠거나 이 기기가 새로 만든 것)을 돌려준다.
+ * 클라우드를 읽지 못하면(인터넷이 끊겼으면) 확인하지 않고 넘어간다.
+ */
+async function keepOtherTree(live: Set<string>): Promise<string[]> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return [];
+  let remote: cloud.Stamped<Workspace> | null;
+  try {
+    remote = await cloud.fetchWorkspace();
+  } catch {
+    return [];
+  }
+  if (!remote || knownTrees.has(remote.savedAt)) return [];
+  const info = await get<SyncInfo>(SYNC_KEY, store);
+  knownTrees.add(remote.savedAt);
+  if (remote.savedAt === info?.workspace?.synced) return [];
+  try {
+    const theirs = liveIds(remote.value);
+    const only = [...theirs].filter((id) => !live.has(id));
+    const docs = only.length ? await cloud.fetchDocs(only) : {};
+    await cloud.saveHistory(
+      `conflict-${cloud.stamp()}`,
+      remote.value,
+      Object.fromEntries(Object.entries(docs).map(([id, d]) => [id, d.value])),
+    );
+    return [...live].filter((id) => !theirs.has(id));
+  } catch (e) {
+    knownTrees.delete(remote.savedAt);
+    throw e;
+  }
 }
 
 export const loadDoc = (nodeId: string) => get<unknown[]>(DOC_PREFIX + nodeId, store);
@@ -291,6 +373,7 @@ export async function addNotes(added: Notes) {
   for (const id of ids) info.docs[id] = { at, synced: 0 };
   await setMany([...writes, [SYNC_KEY, info]], store);
   lastLive = liveIds(added.workspace);
+  knownTrees.add(at);
   const docs = Object.fromEntries(ids.map((id) => [id, { value: added.docs[id], savedAt: at }]));
   void upload(cloud.putMany({ value: added.workspace, savedAt: at }, docs, at), null, ids, at);
 }
@@ -523,10 +606,14 @@ async function deleteGone() {
     const back = ids.filter((id) => !(id in after));
     if (back.length && from === store) {
       const at = Date.now();
+      // 되살린 뒤 고쳤을 수 있으니, 지우기 전에 읽어 둔 것이 아니라 지금 내용을 올린다.
+      const now = await getMany<unknown[]>(
+        back.map((id) => DOC_PREFIX + id),
+        from,
+      );
       const docs: StampedDocs = {};
-      back.forEach((id) => {
-        const value = mine[ids.indexOf(id)];
-        if (value) docs[id] = { value, savedAt: at };
+      back.forEach((id, i) => {
+        if (now[i]) docs[id] = { value: now[i], savedAt: at };
       });
       const again = Object.keys(docs);
       if (again.length) {
@@ -601,6 +688,9 @@ async function loadCloud(): Promise<Workspace | undefined> {
   }
   seenSavedAt = remote.savedAt;
   void pruneHistoryDaily();
+  // 조각이 빠져 읽지 못한 문서는 이번에는 건드리지 않는다(다른 기기가 쓰는 중일 수 있다).
+  const broken = new Set(remote.broken);
+  if (broken.size) reportError(new Error(`unreadable docs: ${broken.size}`), "cloud broken doc");
 
   const info: SyncInfo = (await get<SyncInfo>(SYNC_KEY, store)) ?? { docs: {} };
   const gone = (await get<Gone>(GONE_KEY, store)) ?? {};
@@ -644,6 +734,8 @@ async function loadCloud(): Promise<Workspace | undefined> {
     const c = remote.docs[id];
     const at = info.docs[id]?.at ?? 0;
     const synced = info.docs[id]?.synced ?? 0;
+    // 없는 문서로 보고 이 기기 것을 올리면 다른 기기가 쓰던 내용을 덮는다. 올리지도 받지도 않는다.
+    if (broken.has(id)) continue;
     if (workspace && !live.has(id)) {
       // 다른 기기에서 지운 문서를 이 기기에서 고치고 있었으면, 고친 내용을 남긴다.
       if (l && !(id in gone) && at > synced) lostDocs[id] = l;
@@ -672,6 +764,10 @@ async function loadCloud(): Promise<Workspace | undefined> {
   );
   if (pushWorkspace) pushWorkspace.savedAt = pushAt;
   for (const d of Object.values(pushDocs)) d.savedAt = pushAt;
+
+  // 지금 본 클라우드 트리와 이제 올릴 트리는 이 창이 아는 트리다.
+  if (cw) knownTrees.add(cw.savedAt);
+  if (pushWorkspace) knownTrees.add(pushAt);
 
   // 받은 것은 이 기기 저장소에 쓴다.
   const writes: [string, unknown][] = Object.entries(pullDocs).map(([id, d]) => [
@@ -738,7 +834,7 @@ async function loadCloud(): Promise<Workspace | undefined> {
   if (old.length) cloud.deleteDocs(old).catch((e) => reportError(e, "cloud clean up"));
   // 처음 가입한 계정은 빈 화면 대신 사용법 하나로 시작한다. 클라우드에 문서가 하나라도 있으면
   // 트리만 잃은 계정일 수 있어서 넣지 않는다(새 트리가 생기면 남은 문서가 정리될 수 있다).
-  if (local || cw || Object.keys(remote.docs).length) return workspace;
+  if (local || cw || Object.keys(remote.docs).length || broken.size) return workspace;
   const guide = createGuide();
   introId = guide.introId;
   await addNotes(guide);

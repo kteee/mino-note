@@ -22,6 +22,11 @@ const fake = {
   offline: false,
   loginFails: false,
   deleteFails: false,
+  historyFails: false,
+  /** 클라우드에서 문서를 지우는 도중에 일어나는 일 */
+  whileDeleting: null as (() => Promise<void>) | null,
+  /** 조각이 빠져 읽지 못하는 문서 */
+  broken: [] as string[],
   steps: [] as string[],
 };
 
@@ -55,9 +60,21 @@ vi.mock("./firebase", () => ({
 vi.mock("./cloud", () => ({
   fetchAll: async () => {
     if (fake.offline) throw new Error("unavailable");
-    return structuredClone({ workspace: fake.workspace, docs: fake.docs, savedAt: fake.savedAt });
+    const docs = Object.fromEntries(
+      Object.entries(fake.docs).filter(([id]) => !fake.broken.includes(id)),
+    );
+    return structuredClone({
+      workspace: fake.workspace,
+      docs,
+      savedAt: fake.savedAt,
+      broken: fake.broken.filter((id) => fake.docs[id]),
+    });
   },
   fetchSavedAt: async () => fake.savedAt,
+  fetchWorkspace: async () => {
+    if (fake.offline) throw new Error("unavailable");
+    return structuredClone(fake.workspace);
+  },
   putWorkspace: async (value: Workspace, savedAt: number) => {
     fake.workspace = structuredClone({ value, savedAt });
     fake.savedAt = savedAt;
@@ -80,17 +97,25 @@ vi.mock("./cloud", () => ({
     workspace: Workspace | null,
     docs: Record<string, unknown[]>,
   ) => {
+    if (fake.historyFails) throw new Error("unavailable");
     fake.history.push(structuredClone({ name, workspace, docs }));
   },
   pruneHistory: async () => {},
   fetchDocs: async (ids: string[]) => {
     if (fake.offline) throw new Error("unavailable");
     return structuredClone(
-      Object.fromEntries(ids.filter((id) => fake.docs[id]).map((id) => [id, fake.docs[id]])),
+      Object.fromEntries(
+        ids
+          .filter((id) => fake.docs[id] && !fake.broken.includes(id))
+          .map((id) => [id, fake.docs[id]]),
+      ),
     );
   },
   deleteDocs: async (ids: string[]) => {
     if (fake.deleteFails) throw new Error("unavailable");
+    const during = fake.whileDeleting;
+    fake.whileDeleting = null;
+    await during?.();
     for (const id of ids) delete fake.docs[id];
   },
   deleteEverything: async () => {
@@ -135,6 +160,9 @@ beforeEach(() => {
   fake.offline = false;
   fake.loginFails = false;
   fake.deleteFails = false;
+  fake.historyFails = false;
+  fake.whileDeleting = null;
+  fake.broken = [];
   fake.steps = [];
 });
 
@@ -648,6 +676,8 @@ describe("로그인 전후", () => {
     let db = await login("a");
     const w = notes("a의 비밀");
     await db.saveWorkspace(w);
+    // 시험용 클라우드는 계정을 가리지 않으므로, a가 올린 것을 비워서 b의 클라우드처럼 만든다.
+    await settle();
     fake.workspace = null;
     db = await login("b");
     expect(titles(await db.loadWorkspace())).toEqual(["MiNo 사용법"]);
@@ -741,4 +771,142 @@ describe("로그인 전후", () => {
     await settle();
     expect(fake.workspace).toBeNull();
   });
+});
+
+it("읽지 못한 클라우드 문서는 이 기기 것으로 덮어쓰지 않고, 받지도 않는다", async () => {
+  const a = await device();
+  const w = notes("가");
+  const id = w.topics[0].rootId;
+  await a.saveWorkspace(w);
+  await a.saveDoc(id, para("예전"));
+  await settle();
+  // 다른 기기가 큰 문서를 다시 쓰는 중이라 조각이 잠깐 빠져 있다.
+  fake.docs[id] = { value: para("다른 기기에서 고침"), savedAt: Date.now() + 1000 };
+  fake.broken = [id];
+
+  const b = await reopen();
+  await b.loadWorkspace();
+  await settle();
+  expect(fake.docs[id].value).toEqual(para("다른 기기에서 고침"));
+  expect(await b.loadDoc(id)).toEqual(para("예전"));
+  expect(fake.history).toEqual([]);
+
+  // 다 쓰고 나면 다음에 열 때 받는다.
+  fake.broken = [];
+  const c = await reopen();
+  await c.loadWorkspace();
+  await settle();
+  expect(await c.loadDoc(id)).toEqual(para("다른 기기에서 고침"));
+});
+
+describe("오래 열어 둔 기기", () => {
+  /** 다른 기기가 그사이 트리를 고쳐 올린 것처럼 클라우드를 바꾼다. */
+  function otherDeviceSaves(value: Workspace, docs: Record<string, unknown[]> = {}) {
+    const savedAt = Date.now() + 1000;
+    fake.workspace = structuredClone({ value, savedAt });
+    for (const [id, doc] of Object.entries(docs)) fake.docs[id] = { value: doc, savedAt };
+    fake.savedAt = savedAt;
+  }
+
+  it("예전 트리를 저장해도, 그사이 다른 기기가 만든 항목은 문서와 함께 충돌 기록에 남는다", async () => {
+    const a = await device();
+    const mine = notes("가");
+    await a.saveWorkspace(mine);
+    await settle();
+
+    const made = tree.createTopic("나");
+    const theirs: Workspace = { ...mine, topics: [...mine.topics, made] };
+    otherDeviceSaves(theirs, { [made.rootId]: para("다른 기기에서 쓴 글") });
+
+    // 이 창은 새로 불러오지 않은 채 트리를 고친다.
+    const next: Workspace = { ...mine, topics: [...mine.topics, tree.createTopic("다")] };
+    await a.saveWorkspace(next);
+    await settle();
+
+    expect(titles(cloudWs()?.value)).toEqual(["가", "다"]);
+    expect(fake.history).toHaveLength(1);
+    expect(titles(fake.history[0].workspace ?? undefined)).toEqual(["가", "나"]);
+    expect(fake.history[0].docs[made.rootId]).toEqual(para("다른 기기에서 쓴 글"));
+
+    // 같은 것을 다시 남기지 않는다.
+    await a.saveWorkspace({ ...next, activeId: next.topics[1].id });
+    await settle();
+    expect(fake.history).toHaveLength(1);
+  });
+
+  it("다른 기기에서 지운 항목을 되살리게 되면 그 문서도 다시 올린다", async () => {
+    const a = await device();
+    const mine = notes("가", "나");
+    const id = mine.topics[1].rootId;
+    await a.saveWorkspace(mine);
+    await a.saveDoc(id, para("나의 글"));
+    await settle();
+
+    // 다른 기기가 "나"를 지우고 문서까지 지웠다.
+    otherDeviceSaves({ ...mine, topics: [mine.topics[0]] });
+    delete fake.docs[id];
+
+    await a.saveWorkspace({ ...mine, activeId: mine.topics[1].id });
+    await settle();
+    expect(titles(cloudWs()?.value)).toEqual(["가", "나"]);
+    expect(fake.docs[id]?.value).toEqual(para("나의 글"));
+    expect(titles(fake.history[0].workspace ?? undefined)).toEqual(["가"]);
+  });
+
+  it("다른 기기가 문서만 고쳤거나 혼자 계속 저장하면 충돌 기록을 남기지 않는다", async () => {
+    const a = await device();
+    const mine = notes("가");
+    await a.saveWorkspace(mine);
+    await settle();
+    fake.docs[mine.topics[0].rootId] = { value: para("다른 기기"), savedAt: Date.now() + 1000 };
+    fake.savedAt = Date.now() + 1000;
+    await a.saveWorkspace({ ...mine, topics: [...mine.topics, tree.createTopic("나")] });
+    await settle();
+    await a.saveWorkspace(notes("다"));
+    await settle();
+    expect(fake.history).toEqual([]);
+    expect(titles(cloudWs()?.value)).toEqual(["다"]);
+  });
+
+  it("다른 기기의 트리를 남기지 못하면 덮어쓰지 않고, 다음에 다시 시도한다", async () => {
+    const a = await device();
+    const mine = notes("가");
+    await a.saveWorkspace(mine);
+    await settle();
+    const theirs = notes("나");
+    otherDeviceSaves(theirs);
+
+    fake.historyFails = true;
+    const next = notes("다");
+    await a.saveWorkspace(next);
+    await settle();
+    expect(titles(cloudWs()?.value)).toEqual(["나"]);
+
+    fake.historyFails = false;
+    await a.saveWorkspace({ ...next, activeId: next.topics[0].id });
+    await settle();
+    expect(titles(cloudWs()?.value)).toEqual(["다"]);
+    expect(titles(fake.history[0].workspace ?? undefined)).toEqual(["나"]);
+  });
+});
+
+it("클라우드에서 지우는 사이에 되살리고 고친 문서는 고친 내용으로 다시 올린다", async () => {
+  const a = await device();
+  const w = notes("가", "나");
+  const id = w.topics[1].rootId;
+  await a.saveWorkspace(w);
+  await a.saveDoc(id, para("처음"));
+  await settle();
+
+  fake.whileDeleting = async () => {
+    await a.saveWorkspace(w);
+    await a.saveDoc(id, para("고침"));
+    await settle();
+  };
+  await a.saveWorkspace({ ...w, topics: [w.topics[0]] });
+  await settle();
+  await settle();
+  await settle();
+  expect(fake.docs[id]?.value).toEqual(para("고침"));
+  expect(await a.loadDoc(id)).toEqual(para("고침"));
 });

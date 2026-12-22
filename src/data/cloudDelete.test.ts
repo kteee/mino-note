@@ -6,7 +6,7 @@ import type { Workspace } from "../model/workspace";
 
 const { data, who } = vi.hoisted(() => ({
   data: new Map<string, Record<string, unknown>>(),
-  who: { uid: "a", stuck: false },
+  who: { uid: "a", stuck: false, partsFail: false },
 }));
 
 vi.mock("./firebase", () => ({ firestore: () => ({ path: "" }), uid: () => who.uid }));
@@ -41,6 +41,7 @@ vi.mock("firebase/firestore", () => {
     }),
     setDoc: async (r: { path: string }, d: Record<string, unknown>) => void data.set(r.path, d),
     deleteDoc: async (r: { path: string }) => {
+      if (who.partsFail && r.path.includes("/parts/")) throw new Error("unavailable");
       if (!who.stuck) data.delete(r.path);
     },
     writeBatch: () => {
@@ -75,6 +76,7 @@ const left = (uid: string) => [...data.keys()].filter((p) => p.startsWith(`users
 beforeEach(() => {
   data.clear();
   who.stuck = false;
+  who.partsFail = false;
 });
 
 it("탈퇴한 계정의 노트·조각·예전 모습을 모두 지우고, 다른 계정은 건드리지 않는다", async () => {
@@ -188,4 +190,41 @@ it("큰 문서를 지우면 조각까지 지운다", async () => {
   await cloud.deleteDocs(["big"]);
   expect(left("a").filter((p) => p.includes("/docs/big"))).toEqual([]);
   expect((await cloud.fetchAll()).docs.keep.value).toEqual(bigDoc("남김"));
+});
+
+it("큰 문서를 지우다 조각이 남아도 불러오기는 막히지 않고, 다시 지우면 조각까지 없어진다", async () => {
+  who.uid = "a";
+  await cloud.putDoc("big", bigDoc("처음"), 10);
+  await cloud.putDoc("keep", [{ type: "paragraph" }], 11);
+  who.partsFail = true;
+  await expect(cloud.deleteDocs(["big"])).rejects.toThrow();
+
+  // 본체부터 지워서, 조각이 남았어도 읽을 문서로 보이지 않는다.
+  expect(data.has("users/a/docs/big")).toBe(false);
+  const all = await cloud.fetchAll();
+  expect(Object.keys(all.docs)).toEqual(["keep"]);
+  expect(all.broken).toEqual([]);
+  expect(await cloud.fetchDocs(["big"])).toEqual({});
+
+  who.partsFail = false;
+  await cloud.deleteDocs(["big"]);
+  expect(left("a").filter((p) => p.includes("/docs/big"))).toEqual([]);
+});
+
+it("조각이 빠진 문서가 하나 있어도 나머지는 읽고, 그 문서는 읽지 못한 것으로 알린다", async () => {
+  who.uid = "a";
+  await cloud.putDoc("big", bigDoc("처음"), 10);
+  await cloud.putDoc("keep", bigDoc("남김"), 11);
+  data.delete(partsOf("big")[0]);
+
+  const all = await cloud.fetchAll();
+  expect(all.docs.keep.value).toEqual(bigDoc("남김"));
+  expect(all.docs.big).toBeUndefined();
+  expect(all.broken).toEqual(["big"]);
+
+  // 지울 때는 없는 문서로 보고, 남은 조각까지 지울 수 있다.
+  expect(await cloud.fetchDocs(["big", "keep"])).toEqual({ keep: all.docs.keep });
+  await cloud.deleteDocs(["big"]);
+  expect(left("a").filter((p) => p.includes("/docs/big"))).toEqual([]);
+  expect((await cloud.fetchAll()).broken).toEqual([]);
 });

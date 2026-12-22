@@ -43,7 +43,15 @@ export interface CloudState {
   workspace: Stamped<Workspace> | null;
   docs: Record<string, Stamped<unknown[]>>;
   savedAt: number;
+  /**
+   * 조각이 빠져서 읽지 못한 문서. 다른 기기가 다시 쓰는 중이거나 예전에 지우다 만 것이다.
+   * 없는 문서로 보면 이 기기 것으로 덮어쓰게 되므로 따로 알린다.
+   */
+  broken: string[];
 }
+
+/** 큰 값의 조각이 빠져 있을 때 */
+class MissingPart extends Error {}
 
 const user = () => doc(firestore(), "users", uid());
 const stateRef = () => doc(user(), "meta", "state");
@@ -148,7 +156,7 @@ async function readBlob<T>(
   let json = "";
   for (let i = 0; i < count; i++) {
     const s = byId.get(`${key}-${i}`);
-    if (s === undefined) throw new Error(`missing part ${ref.path} ${i}`);
+    if (s === undefined) throw new MissingPart(`missing part ${ref.path} ${i}`);
     json += s;
   }
   return { value: JSON.parse(json) as T, savedAt };
@@ -164,15 +172,23 @@ export async function fetchAll(): Promise<CloudState> {
     getDocs(collection(user(), "docs")),
   ]);
   const docs: CloudState["docs"] = {};
+  const broken: string[] = [];
   await Promise.all(
     docSnaps.docs.map(async (d) => {
-      docs[d.id] = await readBlob<unknown[]>(d.ref, d.data());
+      // 문서 하나를 못 읽는다고 전체를 못 열면 안 된다. 그 문서만 빼고 읽는다.
+      try {
+        docs[d.id] = await readBlob<unknown[]>(d.ref, d.data());
+      } catch (e) {
+        if (!(e instanceof MissingPart)) throw e;
+        broken.push(d.id);
+      }
     }),
   );
   return {
     workspace: ws.exists() ? await readBlob<Workspace>(ws.ref, ws.data()) : null,
     docs,
     savedAt: Number(state.data()?.savedAt ?? 0),
+    broken,
   };
 }
 
@@ -180,6 +196,12 @@ export async function fetchAll(): Promise<CloudState> {
 export async function fetchSavedAt(): Promise<number> {
   const state = await getDoc(stateRef());
   return Number(state.data()?.savedAt ?? 0);
+}
+
+/** 클라우드의 트리만 서버에서 읽는다. 다른 기기가 그사이 고쳤는지 볼 때 쓴다. */
+export async function fetchWorkspace(): Promise<Stamped<Workspace> | null> {
+  const ws = await getDocFromServer(workspaceRef());
+  return ws.exists() ? readBlob<Workspace>(ws.ref, ws.data()) : null;
 }
 
 export const putWorkspace = (workspace: Workspace, savedAt: number) =>
@@ -203,13 +225,18 @@ export function putMany(
   return writeBlobs(blobs, markState(savedAt));
 }
 
-/** 문서 몇 개만 서버에서 읽는다. 없는 문서는 빠진다. */
+/** 문서 몇 개만 서버에서 읽는다. 없는 문서와 조각이 빠져 읽지 못하는 문서는 빠진다. */
 export async function fetchDocs(ids: string[]): Promise<CloudState["docs"]> {
   const docs: CloudState["docs"] = {};
   await Promise.all(
     ids.map(async (id) => {
       const snap = await getDocFromServer(docRef(id));
-      if (snap.exists()) docs[id] = await readBlob<unknown[]>(snap.ref, snap.data());
+      if (!snap.exists()) return;
+      try {
+        docs[id] = await readBlob<unknown[]>(snap.ref, snap.data());
+      } catch (e) {
+        if (!(e instanceof MissingPart)) throw e;
+      }
     }),
   );
   return docs;
@@ -220,10 +247,14 @@ export async function deleteDocs(ids: string[]) {
   await Promise.all(ids.map((id) => deleteBlob(docRef(id))));
 }
 
+/**
+ * 본체를 먼저 지우고 조각을 지운다. 조각부터 지우면, 도중에 끊겼을 때 조각이 빠진 본체가 남아서
+ * 그 문서를 읽지 못하게 된다. 본체가 없으면 남은 조각은 읽히지 않고, 다시 지울 때 마저 지운다.
+ */
 async function deleteBlob(ref: DocumentReference) {
+  await deleteDoc(ref);
   const parts = await getDocs(collection(ref, "parts"));
   await Promise.all(parts.docs.map((p) => deleteDoc(p.ref)));
-  await deleteDoc(ref);
 }
 
 /** 노트 모습 하나를 history 아래에 남긴다. */
